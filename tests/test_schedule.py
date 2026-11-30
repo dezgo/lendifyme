@@ -90,3 +90,33 @@ def test_existing_loan_with_schedule_start_shows_status(logged_in_client, app):
         "repayment_amount": "70", "repayment_frequency": "weekly", "schedule_start": start})
     dash = logged_in_client.get("/").data.decode()
     assert "$140.00 behind" in dash and "Original" in dash
+
+
+def test_ledger_running_balance():
+    from services.schedule import build_ledger, loan_schedule
+    row = {"schedule_start": "2026-08-17", "ongoing": 1, "wording": "rent"}
+    fields = {"repayment_amount": 280.0, "repayment_frequency": "weekly"}
+    pays = [(1, "2026-08-14", "Rent", 1120.0), (2, "2026-09-15", "Cash", 1120.0),
+            (3, "2026-10-12", "Cash", 1100.0), (4, "2026-11-18", "Cash", 900.0)]
+    today = date(2026, 11, 30)
+    sched = loan_schedule(row, fields, 4240.0, today=today)
+    led = build_ledger(sched, pays, today=today)
+    assert len(led) == 20
+    assert led[0]["paid"] == 1120 and led[0]["balance"] == -1120
+    assert led[1]["description"] == "Rent 17 Aug – 23 Aug 2026" and led[1]["balance"] == -840
+    assert led[-1]["balance"] == 240
+
+
+def test_ledger_on_portal_and_details(logged_in_client, app):
+    start = (date.today() - timedelta(days=7)).isoformat()
+    logged_in_client.post("/", data={
+        "borrower": "Ankit", "date_borrowed": start, "loan_type": "lending", "wording": "rent",
+        "ongoing": "1", "repayment_amount": "280", "repayment_frequency": "weekly", "schedule_start": start})
+    conn = sqlite3.connect(app.config["DATABASE"])
+    loan_id, = conn.execute("SELECT id FROM loans").fetchone()
+    conn.close()
+    logged_in_client.post(f"/repay/{loan_id}", data={"repayment_amount": "300", "payment_date": start})
+    portal = logged_in_client.get(f"/borrower/{borrower_token_for(app, loan_id)}").data.decode()
+    assert "Statement" in portal and "$260.00 owing" in portal and "$20.00 owing" not in portal
+    page = logged_in_client.get(f"/loan/{loan_id}/transactions").data.decode()
+    assert "Statement" in page and "$260.00 owing" in page

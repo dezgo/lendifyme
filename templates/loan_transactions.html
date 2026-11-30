@@ -329,6 +329,11 @@ tr:hover {
     </details>
 {% endif %}
 
+{% if ledger %}
+    <h2>Statement</h2>
+    {% include "_ledger.html" %}
+{% endif %}
+
 {% if transactions %}
     <h2>{% if charges %}Payments Received{% else %}Applied Transactions{% endif %} ({{ transactions|length }})</h2>
     <div class="table-container">

@@ -325,8 +325,10 @@ def loan_transactions(loan_id):
     charges = get_charges(conn, loan_id)
     conn.close()
 
+    from services.schedule import build_ledger
+    ledger = build_ledger(sched, transactions) if sched['ongoing'] else []
     has_export = has_feature(get_current_user_id(), 'transaction_export')
-    return render_template("loan_transactions.html", loan=loan, transactions=transactions,
+    return render_template("loan_transactions.html", ledger=ledger, loan=loan, transactions=transactions,
                            charges=charges, has_export=has_export, sched=sched,
                            today=date.today().isoformat())
 

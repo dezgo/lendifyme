@@ -117,8 +117,10 @@ def borrower_portal(token):
         'notifications_enabled': loan_row['borrower_notifications_enabled']
     }
 
+    from services.schedule import build_ledger
+    ledger = build_ledger(sched, transactions) if sched['ongoing'] else []
     return render_template("borrower_portal.html", loan=loan, transactions=transactions,
-                           charges=charges, token=token, sched=sched)
+                           charges=charges, token=token, sched=sched, ledger=ledger)
 
 
 @borrower_bp.route("/borrower/<token>/notifications", methods=["POST"])

@@ -155,3 +155,37 @@ def loan_schedule(row, fields, paid, today=None):
         "total": total,
         "schedule_start": _col(row, "schedule_start"),
     }
+
+
+def build_ledger(sched, payments, date_borrowed=None, today=None):
+    """
+    Charges and payments in date order with a running balance (positive =
+    owing). For an ongoing item each period due so far is a charge; for a
+    loan the whole amount is one charge on the date borrowed.
+
+    `payments` are rows/tuples of (id, date, description, amount, ...).
+    Returns a list of dicts: date, description, charge, paid, balance.
+    """
+    today = today or date.today()
+    entries = []
+    st = sched.get("status") if sched else None
+    if sched and sched["ongoing"]:
+        if not st:
+            return []
+        start = _parse(st["start"])
+        thing = sched["w"]["Thing"]
+        for k in range(count_due(start, st["frequency"], today)):
+            d = due_date(start, st["frequency"], k)
+            end = due_date(start, st["frequency"], k + 1) - timedelta(days=1)
+            entries.append((d.isoformat(), 0, f"{thing} {d.day} {d:%b} – {end.day} {end:%b %Y}",
+                            st["per_payment"], 0.0))
+    elif date_borrowed and sched and sched["total"]:
+        entries.append((str(date_borrowed)[:10], 0, sched["w"]["Thing"], sched["total"], 0.0))
+    for p in payments:
+        entries.append((str(p[1])[:10], 1, p[2], 0.0, float(p[3] or 0)))
+    entries.sort(key=lambda e: (e[0], e[1]))
+    balance, out = 0.0, []
+    for d, _, desc, charge, paid in entries:
+        balance = round(balance + charge - paid, 2)
+        out.append({"date": d, "description": desc, "charge": charge, "paid": paid, "balance": balance})
+    return out

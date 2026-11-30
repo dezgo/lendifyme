@@ -1,0 +1,33 @@
+{# Running-balance ledger. Needs `ledger` (services.schedule.build_ledger). #}
+<style>
+.ledger-wrap { overflow-x: auto; margin-bottom: 1.5rem; }
+.ledger { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.ledger th, .ledger td { padding: 0.5rem 0.6rem; border-bottom: 1px solid #e5e7eb; text-align: left; white-space: nowrap; }
+.ledger th { background: #f3f4f6; font-weight: 600; }
+.ledger td.num, .ledger th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ledger td.desc { white-space: normal; }
+.ledger tr.pay td { background: #f0fdf4; }
+.ledger .in { color: #15803d; font-weight: 600; }
+.ledger .owing { color: #b45309; font-weight: 600; }
+.ledger .credit { color: #15803d; font-weight: 600; }
+</style>
+<div class="ledger-wrap">
+<table class="ledger">
+    <thead>
+        <tr><th>Date</th><th>Description</th><th class="num">Charged</th><th class="num">Paid</th><th class="num">Balance</th></tr>
+    </thead>
+    <tbody>
+    {% for e in ledger %}
+        <tr class="{{ 'pay' if e.paid else 'charge' }}">
+            <td>{{ e.date|format_date }}</td>
+            <td class="desc">{{ e.description }}</td>
+            <td class="num">{% if e.charge %}${{ '%.2f'|format(e.charge) }}{% endif %}</td>
+            <td class="num in">{% if e.paid %}${{ '%.2f'|format(e.paid) }}{% endif %}</td>
+            <td class="num {% if e.balance > 0.005 %}owing{% elif e.balance < -0.005 %}credit{% endif %}">
+                {% if e.balance > 0.005 %}${{ '%.2f'|format(e.balance) }} owing{% elif e.balance < -0.005 %}${{ '%.2f'|format(-e.balance) }} in credit{% else %}$0.00{% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
