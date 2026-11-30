@@ -33,7 +33,11 @@ def _api_user_id():
         return None
     if not hmac.compare_digest(sent.encode(), key.encode()):
         return None
-    return int(user_id)
+    try:
+        return int(user_id)
+    except ValueError:
+        current_app.logger.error("API_USER_ID is not a number; API disabled")
+        return None
 
 
 def _send_email(conn, loan_id, user_id, payment):
@@ -99,16 +103,15 @@ def record_payment(loan_id):
         if not conn.execute("SELECT 1 FROM loans WHERE id = ? AND user_id = ?",
                             (loan_id, user_id)).fetchone():
             return jsonify({"error": "loan not found"}), 404
-        if conn.execute("SELECT 1 FROM applied_transactions WHERE loan_id = ? AND source_txn_id = ?",
-                        (loan_id, payment["source_txn_id"])).fetchone():
-            return jsonify({"recorded": False, "reason": "already recorded"}), 200
-
-        conn.execute("""INSERT INTO applied_transactions
-                            (date, description, amount, loan_id, source_txn_id)
-                        VALUES (?, ?, ?, ?, ?)""",
-                     (payment["date"], payment["description"], payment["amount"],
-                      loan_id, payment["source_txn_id"]))
+        # The unique (loan_id, source_txn_id) index makes this safe against retries
+        cur = conn.execute("""INSERT OR IGNORE INTO applied_transactions
+                                  (date, description, amount, loan_id, source_txn_id)
+                              VALUES (?, ?, ?, ?, ?)""",
+                           (payment["date"], payment["description"], payment["amount"],
+                            loan_id, payment["source_txn_id"]))
         conn.commit()
+        if cur.rowcount == 0:
+            return jsonify({"recorded": False, "reason": "already recorded"}), 200
 
         try:
             emailed = _send_email(conn, loan_id, user_id, payment)

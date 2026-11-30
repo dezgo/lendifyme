@@ -440,9 +440,17 @@ def decrypt_loans(cursor, rows, user_password):
     repaid_by_loan = {lid: total for lid, total in cursor.fetchall()}
 
     loans = []
+    finalised = False
     for row in rows:
         loan_id = row["id"]
         dek = decrypt_dek_for_loan(row["encrypted_dek"], encryption_salt, user_password)
+        if dek and (row["encrypted_dek"] or "").startswith("MIGRATION_PENDING:"):
+            # A loan created without the lender's password keeps its key in the
+            # clear until now: lock it with the password while we have it.
+            from services.encryption import encrypt_dek_with_password
+            cursor.execute("UPDATE loans SET encrypted_dek = ? WHERE id = ?",
+                           (encrypt_dek_with_password(dek, user_password, encryption_salt), loan_id))
+            finalised = True
         if not dek:
             current_app.logger.error("Failed to decrypt DEK for loan %s", loan_id)
             continue
@@ -468,5 +476,7 @@ def decrypt_loans(cursor, rows, user_password):
             )
         )
 
+    if finalised:
+        cursor.connection.commit()
     return loans
 

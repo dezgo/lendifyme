@@ -1689,6 +1689,10 @@ def migrate_v39_borrower_token_fingerprints(conn):
                   (hashlib.sha256(token.encode("utf-8")).hexdigest(), loan_id))
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_loans_borrower_token_hash "
               "ON loans(borrower_token_hash)")
+    # One row per bank transaction per loan, so a retried API call can't
+    # record a repayment twice (NULL source ids, i.e. manual entries, are exempt)
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_applied_transactions_source_unique "
+              "ON applied_transactions(loan_id, source_txn_id)")
     conn.commit()
 
 # ---------------------------------------------------------------------------

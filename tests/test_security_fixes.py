@@ -148,3 +148,36 @@ def test_api_cannot_touch_another_users_loan(logged_in_client, client, app, api,
     monkeypatch.setenv("API_USER_ID", str(_user_id(app) + 999))
     loan_id = _make_loan(logged_in_client, app)
     assert _pay(client, loan_id).status_code == 404
+
+
+def test_api_retry_cannot_double_record(logged_in_client, client, app, api, monkeypatch):
+    monkeypatch.setenv("API_USER_ID", str(_user_id(app)))
+    loan_id = _make_loan(logged_in_client, app)
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.execute("INSERT INTO applied_transactions (date, description, amount, loan_id, source_txn_id) "
+                 "VALUES ('2026-12-01', 'x', 200, ?, 'dup')", (loan_id,))
+    conn.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO applied_transactions (date, description, amount, loan_id, source_txn_id) "
+                     "VALUES ('2026-12-01', 'x', 200, ?, 'dup')", (loan_id,))
+    conn.close()
+    assert _pay(client, loan_id, "dup").json["recorded"] is False
+
+
+def test_bad_api_user_id_disables_api(logged_in_client, client, app, api, monkeypatch):
+    monkeypatch.setenv("API_USER_ID", "abc")
+    loan_id = _make_loan(logged_in_client, app)
+    assert _pay(client, loan_id).status_code == 401
+
+
+def test_dashboard_locks_pending_keys_with_password(logged_in_client, app):
+    loan_id = _make_loan(logged_in_client, app)
+    dek = borrower_token_for(app, loan_id).encode()
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.execute("UPDATE loans SET encrypted_dek = ? WHERE id = ?", ("MIGRATION_PENDING:" + dek.decode(), loan_id))
+    conn.commit()
+    assert b"Sabri" in logged_in_client.get("/").data
+    stored, = conn.execute("SELECT encrypted_dek FROM loans WHERE id = ?", (loan_id,)).fetchone()
+    conn.close()
+    assert not stored.startswith("MIGRATION_PENDING:") and dek.decode() not in stored
+    assert borrower_token_for(app, loan_id).encode() == dek
