@@ -69,6 +69,21 @@ h1 {
 
 <form method="post">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Call it</label>
+    <select name="wording" style="margin-bottom: 1rem;">
+        <option value="loan" {% if loan.wording == 'loan' %}selected{% endif %}>A loan</option>
+        <option value="rent" {% if loan.wording == 'rent' %}selected{% endif %}>Rent</option>
+        <option value="payments" {% if loan.wording == 'payments' %}selected{% endif %}>Regular payments</option>
+    </select>
+    <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
+        The word used on their shared link (e.g. "Your rent" instead of "Your loan")
+    </p>
+
+    <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal;">
+        <input type="checkbox" name="ongoing" value="1" {% if loan.ongoing %}checked{% endif %} style="width: auto;">
+        <span>Ongoing — no end amount (rent, a phone plan). The amount below is ignored.</span>
+    </label>
+
     <label>Borrower Name</label>
     <input type="text" name="borrower" value="{{ loan.borrower }}" placeholder="e.g. Alice Smith" required data-lpignore="true" autocomplete="off">
 
@@ -83,7 +98,7 @@ h1 {
     <input type="date" name="date_borrowed" value="{{ loan.date_borrowed }}" required>
 
     <label>Amount ($)</label>
-    <input type="number" step="0.01" name="amount" value="{{ loan.amount }}" required>
+    <input type="number" step="0.01" name="amount" value="{{ loan.amount if loan.amount is not none else '' }}">
 
     <label>Repayment Schedule (optional)</label>
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
@@ -98,6 +113,12 @@ h1 {
             <option value="monthly" {% if loan.repayment_frequency == 'monthly' %}selected{% endif %}>Monthly</option>
         </select>
     </div>
+
+    <label>First Payment Due (optional)</label>
+    <input type="date" name="schedule_start" value="{{ loan.schedule_start or '' }}">
+    <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
+        With this and a schedule set, you'll see whether they're on track, behind or ahead
+    </p>
 
     <label>Note (optional)</label>
     <textarea name="note">{{ loan.note if loan.note else '' }}</textarea>

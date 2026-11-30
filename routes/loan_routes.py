@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request, redirect, flash, Response
 from io import StringIO
 import csv
 import sqlite3
+from datetime import date
 from helpers.decorators import login_required
 from helpers.session_helpers import get_current_user_id, get_user_password_from_session
 from helpers.events import log_event
@@ -74,16 +75,25 @@ def repay(loan_id):
         flash("Loan not found", "error")
         return redirect("/")
 
+    paid_on = (request.form.get("payment_date") or "").strip()
+    try:
+        paid_on = date.fromisoformat(paid_on).isoformat()
+    except ValueError:
+        paid_on = date.today().isoformat()
+    description = (request.form.get("payment_note") or "").strip()[:200] or "Manual repayment"
+
     c.execute(
         """
         INSERT INTO applied_transactions (date, description, amount, loan_id)
-        VALUES (date('now'), 'Manual repayment', ?, ?)
+        VALUES (?, ?, ?, ?)
         """,
-        (payment_amount, loan_id),
+        (paid_on, description, payment_amount, loan_id),
     )
     conn.commit()
     conn.close()
-    return redirect("/")
+    shown = date.fromisoformat(paid_on)
+    flash(f"Recorded ${payment_amount:.2f} paid on {shown.day} {shown:%b %Y}", "success")
+    return redirect(request.form.get("next") if request.form.get("next", "").startswith("/loan/") else "/")
 
 
 @loan_bp.route("/edit/<int:loan_id>", methods=["GET", "POST"])
@@ -121,10 +131,18 @@ def edit_loan(loan_id):
         repayment_amount = request.form.get("repayment_amount") or None
         repayment_frequency = request.form.get("repayment_frequency") or None
         lender_name = (request.form.get("lender_name") or "").strip() or None
+        ongoing = 1 if request.form.get("ongoing") else 0
+        wording = request.form.get("wording")
+        if wording not in ("loan", "rent", "payments"):
+            wording = "loan"
+        schedule_start = request.form.get("schedule_start") or None
+        if ongoing:
+            amount = amount or "0"
 
         if not (borrower and amount):
             conn.close()
-            return redirect("/")
+            flash("A name and an amount are needed (or tick Ongoing).", "error")
+            return redirect(f"/edit/{loan_id}")
 
         amount_float = _safe_float_parse(amount)
         if amount_float is None:
@@ -155,7 +173,10 @@ def edit_loan(loan_id):
                 repayment_frequency_encrypted = ?,
                 date_borrowed = ?,
                 dek_server_wrapped = ?,
-                lender_name_encrypted = ?
+                lender_name_encrypted = ?,
+                schedule_start = ?,
+                ongoing = ?,
+                wording = ?
             WHERE id = ? AND user_id = ?
             """,
             (
@@ -168,6 +189,9 @@ def edit_loan(loan_id):
                 date_borrowed,
                 wrap_dek_for_server(dek) if request.form.get("auto_emails") else None,
                 encrypt_field(lender_name, dek) if lender_name else None,
+                schedule_start,
+                ongoing,
+                wording,
                 loan_id,
                 get_current_user_id(),
             ),
@@ -194,6 +218,9 @@ def edit_loan(loan_id):
         "amount_repaid": loan_row["amount_repaid"],
         "auto_emails": bool(loan_row["dek_server_wrapped"]),
         "lender_name": fields['lender_name'],
+        "schedule_start": loan_row["schedule_start"],
+        "ongoing": bool(loan_row["ongoing"]),
+        "wording": loan_row["wording"] or "loan",
     }
 
     conn.close()
@@ -236,7 +263,8 @@ def loan_transactions(loan_id):
     c.execute("""
         SELECT l.id, l.borrower, l.borrower_encrypted, l.amount, l.amount_encrypted,
                l.date_borrowed, l.bank_name, l.bank_name_encrypted, l.note, l.note_encrypted,
-               l.encrypted_dek
+               l.encrypted_dek, l.repayment_amount_encrypted, l.repayment_frequency_encrypted,
+               l.schedule_start, l.ongoing, l.wording
         FROM loans l
         WHERE l.id = ? AND l.user_id = ?
     """, (loan_id, get_current_user_id()))
@@ -263,6 +291,10 @@ def loan_transactions(loan_id):
         (loan_id,),
     )
     amount_repaid = float(c.fetchone()[0] or 0.0)
+
+    from services.schedule import loan_schedule
+    sched = loan_schedule(loan_row, fields, amount_repaid)
+    amount = sched['total'] if sched['ongoing'] else amount
 
     # Build loan tuple for template compatibility
     loan = (loan_row['id'], fields['borrower'], amount, loan_row['date_borrowed'], amount_repaid, fields['bank_name'], fields['note'])
@@ -295,7 +327,8 @@ def loan_transactions(loan_id):
 
     has_export = has_feature(get_current_user_id(), 'transaction_export')
     return render_template("loan_transactions.html", loan=loan, transactions=transactions,
-                           charges=charges, has_export=has_export)
+                           charges=charges, has_export=has_export, sched=sched,
+                           today=date.today().isoformat())
 
 
 @loan_bp.route("/loan/<int:loan_id>/transactions/export")
@@ -323,7 +356,8 @@ def export_loan_transactions(loan_id):
     c.execute("""
         SELECT l.id, l.borrower, l.borrower_encrypted, l.amount, l.amount_encrypted,
                l.date_borrowed, l.bank_name, l.bank_name_encrypted, l.note, l.note_encrypted,
-               l.encrypted_dek
+               l.encrypted_dek, l.repayment_amount_encrypted, l.repayment_frequency_encrypted,
+               l.schedule_start, l.ongoing, l.wording
         FROM loans l
         WHERE l.id = ? AND l.user_id = ?
     """, (loan_id, get_current_user_id()))
@@ -344,6 +378,10 @@ def export_loan_transactions(loan_id):
         (loan_id,),
     )
     amount_repaid = float(c.fetchone()[0] or 0.0)
+
+    from services.schedule import loan_schedule
+    sched = loan_schedule(loan_row, fields, amount_repaid)
+    amount = sched['total'] if sched['ongoing'] else amount
 
     # Build loan tuple for CSV generation
     loan = (loan_row['id'], fields['borrower'], amount, loan_row['date_borrowed'], amount_repaid, fields['bank_name'], fields['note'])
@@ -379,9 +417,9 @@ def export_loan_transactions(loan_id):
     writer.writerow(['Borrower:', loan[1]])
     if loan[5]:
         writer.writerow(['Bank Name:', loan[5]])
-    writer.writerow(['Original Amount:', f'${loan[2]:.2f}'])
+    writer.writerow(['Due So Far:' if sched['ongoing'] else 'Original Amount:', f'${loan[2]:.2f}'])
     writer.writerow(['Total Repaid:', f'${loan[4]:.2f}'])
-    writer.writerow(['Remaining:', f'${loan[2] - loan[4]:.2f}'])
+    writer.writerow(['Behind:' if loan[2] - loan[4] > 0 else ('Ahead:' if sched['ongoing'] else 'Remaining:'), f'${abs(loan[2] - loan[4]):.2f}' if sched['ongoing'] else f'${loan[2] - loan[4]:.2f}'])
     writer.writerow([])
 
     # Transaction table

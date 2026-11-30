@@ -538,7 +538,8 @@ function toggleUnlockMethod() {
     <!-- Summary Cards -->
     {% set ns = namespace(total_lent=0, total_borrowed=0, total_repaid_lending=0, total_repaid_borrowing=0) %}
     {% for loan in loans %}
-        {% if loan[12] == 'lending' %}
+        {% if loan[13].ongoing %}
+        {% elif loan[12] == 'lending' %}
             {% set ns.total_lent = ns.total_lent + loan[2] %}
             {% set ns.total_repaid_lending = ns.total_repaid_lending + loan[5] %}
         {% else %}
@@ -569,16 +570,33 @@ function toggleUnlockMethod() {
     <!-- Loan Cards -->
     <div class="loans-grid">
         {% for loan in loans %}
+            {% set sched = loan[13] %}
             {% set remaining = loan[2] - loan[5] %}
             {% set progress = (loan[5] / loan[2] * 100) if loan[2] > 0 else 0 %}
             <div class="loan-card">
                 <div class="loan-header">
                     <h3 class="loan-person">{{ loan[1] }}</h3>
                     <span class="loan-type-badge {% if loan[12] == 'lending' %}badge-lending{% else %}badge-borrowing{% endif %}">
-                        {{ '📤 Lending' if loan[12] == 'lending' else '📥 Borrowing' }}
+                        {% if sched.wording_key != 'loan' %}🔁 {{ sched.w.Thing }}{% else %}{{ '📤 Lending' if loan[12] == 'lending' else '📥 Borrowing' }}{% endif %}
                     </span>
                 </div>
 
+                {% if sched.ongoing %}
+                <div class="loan-amounts">
+                    <div class="amount-item">
+                        <div class="amount-label">Due so far</div>
+                        <div class="amount-value amount-original">${{ '%.2f'|format(loan[2]) }}</div>
+                    </div>
+                    <div class="amount-item">
+                        <div class="amount-label">Paid</div>
+                        <div class="amount-value amount-repaid">${{ '%.2f'|format(loan[5]) }}</div>
+                    </div>
+                    <div class="amount-item">
+                        <div class="amount-label">{% if remaining > 0.005 %}Behind{% elif remaining < -0.005 %}Ahead{% else %}Balance{% endif %}</div>
+                        <div class="amount-value amount-remaining {% if remaining <= 0.005 %}paid{% endif %}">${{ '%.2f'|format(remaining|abs) }}</div>
+                    </div>
+                </div>
+                {% else %}
                 <div class="loan-amounts">
                     <div class="amount-item">
                         <div class="amount-label">Original</div>
@@ -597,6 +615,9 @@ function toggleUnlockMethod() {
                 <div class="progress-bar-container">
                     <div class="progress-bar" style="width: {{ progress }}%"></div>
                 </div>
+                {% endif %}
+
+                {% include "_schedule_status.html" %}
 
                 <div class="loan-meta">
                     <div class="meta-item">
@@ -620,8 +641,8 @@ function toggleUnlockMethod() {
                 <div class="loan-actions">
                     <a href="/loan/{{ loan[0] }}/transactions" class="btn-small btn-view">View Details</a>
                     <a href="/edit/{{ loan[0] }}" class="btn-small btn-edit">Edit</a>
-                    {% if loan[5] < loan[2] %}
-                        <button onclick="openPaymentModal({{ loan[0] }}, '{{ loan[1] }}', {{ loan[2] }}, {{ loan[5] }})" class="btn-small btn-success">💰 Record Payment</button>
+                    {% if sched.ongoing or loan[5] < loan[2] %}
+                        <button onclick="openPaymentModal({{ loan[0] }}, {{ loan[1]|tojson|forceescape }}, {{ loan[2] }}, {{ loan[5] }})" class="btn-small btn-success">💰 Record Payment</button>
                     {% endif %}
                     {% if loan[10] %}
                         <button onclick="copyLink('{{ app_url }}/borrower/{{ loan[10] }}')" class="btn-small btn-invite">📋 Copy Portal Link</button>
@@ -672,6 +693,23 @@ function toggleUnlockMethod() {
                     </select>
                 </div>
 
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Call it</label>
+                        <select name="wording" id="wording" class="form-control" onchange="updateLoanLabels()">
+                            <option value="loan">A loan</option>
+                            <option value="rent">Rent</option>
+                            <option value="payments">Regular payments</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="display: flex; align-items: flex-end;">
+                        <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal; margin-bottom: 0.6rem;">
+                            <input type="checkbox" name="ongoing" id="ongoing" value="1" onchange="updateLoanLabels()" style="width: auto;">
+                            Ongoing (no end amount)
+                        </label>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label class="form-label" id="label_person">Borrower Name</label>
                     <input type="text" name="borrower" id="input_person" class="form-control" placeholder="e.g. Alice Smith" required data-lpignore="true" autocomplete="off" value="{{ prefill.get('borrower', '') }}">
@@ -685,12 +723,12 @@ function toggleUnlockMethod() {
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Date Borrowed</label>
+                        <label class="form-label" id="label_date">Date Borrowed</label>
                         <input type="date" name="date_borrowed" class="form-control" required value="{{ prefill.get('date_borrowed', '') }}">
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="group_amount">
                         <label class="form-label">Amount ($)</label>
-                        <input type="number" step="0.01" name="amount" class="form-control" required value="{{ prefill.get('amount', '') }}">
+                        <input type="number" step="0.01" name="amount" id="input_amount" class="form-control" required value="{{ prefill.get('amount', '') }}">
                     </div>
                 </div>
 
@@ -709,6 +747,9 @@ function toggleUnlockMethod() {
                             </select>
                         </div>
                     </div>
+                    <label class="form-label" style="margin-top: 0.5rem;">First payment due (optional)</label>
+                    <input type="date" name="schedule_start" class="form-control">
+                    <small class="form-text">Set this and the schedule shows whether they're on track, behind or ahead</small>
                 </div>
 
                 <div class="form-group">
@@ -736,7 +777,7 @@ function toggleUnlockMethod() {
                     <p style="margin: 0; color: #6c757d; font-size: 0.9rem;">Recording payment for:</p>
                     <p style="margin: 0.25rem 0 0 0; font-weight: 600; font-size: 1.1rem;" id="paymentBorrowerName"></p>
                     <p style="margin: 0.5rem 0 0 0; color: #6c757d; font-size: 0.85rem;">
-                        Remaining Balance: <span style="color: #d63384; font-weight: 600;" id="paymentBalance"></span>
+                        <span id="paymentBalanceLabel">Remaining Balance</span>: <span style="color: #d63384; font-weight: 600;" id="paymentBalance"></span>
                     </p>
                 </div>
 
@@ -744,6 +785,17 @@ function toggleUnlockMethod() {
                     <label class="form-label">Payment Amount ($)</label>
                     <input type="number" step="0.01" name="repayment_amount" id="paymentAmount" class="form-control" placeholder="e.g., 50.00" required autofocus>
                     <small class="form-text">Enter the amount that was paid</small>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">Date Paid</label>
+                        <input type="date" name="payment_date" id="paymentDate" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Note (optional)</label>
+                        <input type="text" name="payment_note" id="paymentNote" class="form-control" maxlength="200" placeholder="e.g. Cash" data-lpignore="true" autocomplete="off">
+                    </div>
                 </div>
 
                 <button type="submit" class="btn btn-success" style="width: 100%; margin-top: 1rem;">💰 Record Payment</button>
@@ -771,7 +823,13 @@ function openPaymentModal(loanId, borrowerName, originalAmount, amountRepaid) {
 
     // Update modal content
     document.getElementById('paymentBorrowerName').textContent = borrowerName;
-    document.getElementById('paymentBalance').textContent = '$' + remaining.toFixed(2);
+    document.getElementById('paymentBalanceLabel').textContent =
+        remaining > 0.005 ? 'Owing' : (remaining < -0.005 ? 'Ahead by' : 'Balance');
+    document.getElementById('paymentBalance').textContent = '$' + Math.abs(remaining).toFixed(2);
+    const d = new Date();
+    document.getElementById('paymentDate').value =
+        d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    document.getElementById('paymentNote').value = '';
 
     // Set form action
     document.getElementById('paymentForm').action = '/repay/' + loanId;
@@ -830,8 +888,19 @@ function updateLoanLabels() {
     const loanType = document.getElementById('loan_type').value;
     const labelPerson = document.getElementById('label_person');
     const inputPerson = document.getElementById('input_person');
+    const wording = document.getElementById('wording').value;
+    const ongoing = document.getElementById('ongoing').checked;
+    document.getElementById('group_amount').style.display = ongoing ? 'none' : '';
+    document.getElementById('input_amount').required = !ongoing;
+    document.getElementById('label_date').textContent = wording === 'loan' && !ongoing ? 'Date Borrowed' : 'Start Date';
 
-    if (loanType === 'borrowing') {
+    if (wording === 'rent') {
+        labelPerson.textContent = 'Tenant Name';
+        inputPerson.placeholder = 'e.g. Alice Smith';
+    } else if (wording === 'payments') {
+        labelPerson.textContent = loanType === 'borrowing' ? 'Who You Pay' : 'Who Pays You';
+        inputPerson.placeholder = 'e.g. Alice Smith';
+    } else if (loanType === 'borrowing') {
         labelPerson.textContent = 'Lender Name';
         inputPerson.placeholder = 'e.g. Brighte';
     } else {

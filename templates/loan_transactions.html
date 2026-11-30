@@ -254,29 +254,53 @@ tr:hover {
 </div>
 
 <div class="loan-summary">
-    <h2>Loan Details</h2>
-    <p><strong>Borrower:</strong> {{ loan[1] }}{% if loan[5] %} ({{ loan[5] }}){% endif %}</p>
+    <h2>{{ sched.w.Thing }} Details</h2>
+    <p><strong>{{ sched.w.person }}:</strong> {{ loan[1] }}{% if loan[5] %} ({{ loan[5] }}){% endif %}</p>
     {% if loan[6] %}
     <p><strong>Note:</strong> {{ loan[6] }}</p>
     {% endif %}
 
+    {% set remaining = loan[2] - loan[4] %}
     <div class="summary-grid">
         <div class="summary-item">
-            <strong>{% if charges %}Total Charged{% else %}Original Amount{% endif %}</strong>
+            <strong>{% if sched.ongoing %}Due So Far{% elif charges %}Total Charged{% else %}Original Amount{% endif %}</strong>
             <div class="value">${{ '%.2f'|format(loan[2]) }}</div>
         </div>
         <div class="summary-item">
-            <strong>Total Repaid</strong>
+            <strong>Total {% if sched.ongoing %}Paid{% else %}Repaid{% endif %}</strong>
             <div class="value amount">${{ '%.2f'|format(loan[4]) }}</div>
         </div>
         <div class="summary-item">
+            {% if sched.ongoing %}
+            <strong>{% if remaining > 0.005 %}Behind{% elif remaining < -0.005 %}Ahead{% else %}Balance{% endif %}</strong>
+            <div class="value {% if remaining > 0.005 %}outstanding{% else %}fully-paid{% endif %}">
+                ${{ '%.2f'|format(remaining|abs) }}
+            </div>
+            {% else %}
             <strong>Remaining</strong>
-            {% set remaining = loan[2] - loan[4] %}
             <div class="value {% if remaining > 0 %}outstanding{% else %}fully-paid{% endif %}">
                 ${{ '%.2f'|format(remaining) }}
             </div>
+            {% endif %}
         </div>
     </div>
+
+    {% include "_schedule_status.html" %}
+
+    <details style="margin-top: 0.75rem;">
+        <summary style="cursor: pointer; font-weight: 600;">💰 Record a payment</summary>
+        <form method="post" action="/repay/{{ loan[0] }}" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; margin-top: 0.6rem;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="/loan/{{ loan[0] }}/transactions">
+            <label style="display: flex; flex-direction: column; font-size: 0.85rem;">Amount
+                <input type="text" inputmode="decimal" name="repayment_amount" required placeholder="$0.00" style="padding: 0.4rem; width: 7rem;"></label>
+            <label style="display: flex; flex-direction: column; font-size: 0.85rem;">Date paid
+                <input type="date" name="payment_date" value="{{ today }}" style="padding: 0.4rem;"></label>
+            <label style="display: flex; flex-direction: column; font-size: 0.85rem; flex: 1; min-width: 8rem;">Note
+                <input type="text" name="payment_note" maxlength="200" placeholder="e.g. Cash" style="padding: 0.4rem;"></label>
+            <button type="submit" style="padding: 0.45rem 0.9rem; background: #28a745; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer;">Record</button>
+        </form>
+    </details>
 </div>
 
 {% if charges %}

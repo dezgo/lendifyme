@@ -464,12 +464,14 @@ def decrypt_loans(cursor, rows, user_password):
 
         fields = decrypt_loan_row(row, dek)
         amount_repaid = repaid_by_loan.get(loan_id, 0)
+        from services.schedule import loan_schedule
+        sched = loan_schedule(row, fields, amount_repaid)
 
         loans.append(
             (
                 loan_id,
                 fields['borrower'],
-                fields['amount'],
+                sched['total'],
                 fields['note'],
                 row["date_borrowed"],
                 amount_repaid,
@@ -480,6 +482,7 @@ def decrypt_loans(cursor, rows, user_password):
                 create_token_from_dek(dek),
                 fields['borrower_email'],
                 row["loan_type"],
+                sched,
             )
         )
 

@@ -33,7 +33,8 @@ def borrower_portal(token):
                l.repayment_frequency, l.repayment_frequency_encrypted,
                l.bank_name, l.bank_name_encrypted,
                l.borrower_email, l.borrower_email_encrypted,
-               l.borrower_notifications_enabled
+               l.borrower_notifications_enabled,
+               l.schedule_start, l.ongoing, l.wording
         FROM loans l
         WHERE l.borrower_token_hash = ?
     """, (hash_borrower_token(token),))
@@ -78,6 +79,10 @@ def borrower_portal(token):
     """, (loan_id,))
     amount_repaid = c.fetchone()[0]
 
+    from services.schedule import loan_schedule
+    sched = loan_schedule(loan_row, fields, amount_repaid)
+    amount = sched['total']
+
     # Calculate outstanding balance
     outstanding = amount - amount_repaid
 
@@ -113,7 +118,7 @@ def borrower_portal(token):
     }
 
     return render_template("borrower_portal.html", loan=loan, transactions=transactions,
-                           charges=charges, token=token)
+                           charges=charges, token=token, sched=sched)
 
 
 @borrower_bp.route("/borrower/<token>/notifications", methods=["POST"])

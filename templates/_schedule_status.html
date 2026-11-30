@@ -1,0 +1,41 @@
+{# Schedule status box. Needs `sched` (services.schedule.loan_schedule) and
+   optionally `for_payer` = true on the shared link (wording speaks to them). #}
+{% set st = sched.status if sched else none %}
+{% if st %}
+{% set colours = {
+    'behind': ('#fff4e5', '#b45309', '#f59e0b'),
+    'ahead': ('#ecfdf5', '#047857', '#10b981'),
+    'up_to_date': ('#ecfdf5', '#047857', '#10b981'),
+    'paid_off': ('#ecfdf5', '#047857', '#10b981'),
+    'not_started': ('#f1f5f9', '#475569', '#94a3b8'),
+} %}
+{% set bg, fg, edge = colours[st.state] %}
+<div class="sched-status" style="background: {{ bg }}; color: {{ fg }}; border-left: 4px solid {{ edge }}; border-radius: 8px; padding: 0.7rem 0.9rem; margin: 0.75rem 0; font-size: 0.95rem; line-height: 1.45;">
+    <div style="font-weight: 700;">
+        {% if st.state == 'behind' %}
+            ⚠️ ${{ '%.2f'|format(st.amount) }} behind ({{ st.periods_text }})
+        {% elif st.state == 'ahead' %}
+            ✅ ${{ '%.2f'|format(st.amount) }} ahead ({{ st.periods_text }})
+        {% elif st.state == 'up_to_date' %}
+            ✅ Up to date
+        {% elif st.state == 'paid_off' %}
+            ✓ Paid off
+        {% else %}
+            Starts {{ st.start|format_date }}
+        {% endif %}
+    </div>
+    {% if st.next_due %}
+    <div>
+        {% if st.state == 'behind' %}
+            Behind since {{ st.next_due|format_date }}
+        {% else %}
+            Next: ${{ '%.2f'|format(st.next_amount) }} due {{ st.next_due|format_date }}
+        {% endif %}
+    </div>
+    {% endif %}
+    <div style="opacity: 0.8; font-size: 0.85rem;">
+        ${{ '%.2f'|format(st.per_payment) }} a {{ st.period }} from {{ st.start|format_date }}
+        · ${{ '%.2f'|format(st.expected) }} due so far, ${{ '%.2f'|format(st.paid) }} paid
+    </div>
+</div>
+{% endif %}

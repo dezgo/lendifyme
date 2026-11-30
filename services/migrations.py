@@ -1707,6 +1707,25 @@ def migrate_v40_per_loan_lender_name(conn):
     conn.commit()
 
 
+def migrate_v41_payment_schedules(conn):
+    """
+    Migration v41: schedules you can be behind or ahead on.
+    - schedule_start: first due date (NULL = no status shown)
+    - ongoing: 1 = no end amount (rent, a phone plan)
+    - wording: 'loan' | 'rent' | 'payments' — what the pages call it
+    """
+    c = conn.cursor()
+    c.execute("PRAGMA table_info(loans)")
+    cols = {r[1] for r in c.fetchall()}
+    if 'schedule_start' not in cols:
+        c.execute("ALTER TABLE loans ADD COLUMN schedule_start TEXT")
+    if 'ongoing' not in cols:
+        c.execute("ALTER TABLE loans ADD COLUMN ongoing INTEGER NOT NULL DEFAULT 0")
+    if 'wording' not in cols:
+        c.execute("ALTER TABLE loans ADD COLUMN wording TEXT NOT NULL DEFAULT 'loan'")
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------
 # Migration table — add new migrations here as (version, function) tuples.
 # Defined at the bottom of the file so all migrate_vN functions are in scope.
@@ -1752,4 +1771,5 @@ MIGRATIONS = [
     (38, migrate_v38_up_auto_sync),
     (39, migrate_v39_borrower_token_fingerprints),
     (40, migrate_v40_per_loan_lender_name),
+    (41, migrate_v41_payment_schedules),
 ]

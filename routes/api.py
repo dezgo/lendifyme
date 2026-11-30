@@ -53,6 +53,10 @@ def _send_email(conn, loan_id, user_id, payment):
     """, (loan_id,)).fetchone()
     if not row["dek_server_wrapped"] or not row["borrower_notifications_enabled"]:
         return False
+    if row["ongoing"]:
+        # The email is worded for a loan with a total ("Original Loan",
+        # "paid off!"), which reads wrong for rent: no email for these yet.
+        return False
     if not has_feature(user_id, "email_notifications"):
         return False
     dek = unwrap_dek_for_server(row["dek_server_wrapped"])

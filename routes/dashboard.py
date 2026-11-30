@@ -262,6 +262,11 @@ def _handle_index_post(form):
     repayment_frequency = form.get("repayment_frequency")
     loan_type = form.get("loan_type", "lending")
     onboarding_flag = form.get("onboarding")
+    ongoing = 1 if form.get("ongoing") else 0
+    wording = form.get("wording") if form.get("wording") in ("loan", "rent", "payments") else "loan"
+    schedule_start = form.get("schedule_start") or None
+    if ongoing:
+        amount = "0"
 
     # Gate: email verification required before any loan creation
     if not is_email_verified():
@@ -314,6 +319,9 @@ def _handle_index_post(form):
             repayment_amount_str=repayment_amount,
             repayment_frequency=repayment_frequency,
             loan_type=loan_type,
+            schedule_start=schedule_start,
+            ongoing=ongoing,
+            wording=wording,
         ):
             return "/"
 
@@ -362,6 +370,9 @@ def _create_encrypted_loan(
     repayment_amount_str,
     repayment_frequency,
     loan_type,
+    schedule_start=None,
+    ongoing=0,
+    wording="loan",
 ):
     """Do the encryption + insert. Returns True on success and flashes on failure."""
     from services.encryption import (
@@ -413,9 +424,10 @@ def _create_encrypted_loan(
             INSERT INTO loans (
                 borrower_encrypted, bank_name_encrypted, amount_encrypted, note_encrypted,
                 date_borrowed, repayment_amount_encrypted, repayment_frequency_encrypted,
-                user_id, borrower_token_hash, loan_type, encrypted_dek, encrypted_dek_recovery
+                user_id, borrower_token_hash, loan_type, encrypted_dek, encrypted_dek_recovery,
+                schedule_start, ongoing, wording
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 encrypted_fields["borrower_encrypted"],
@@ -430,6 +442,9 @@ def _create_encrypted_loan(
                 loan_type,
                 encrypted_dek,
                 encrypted_dek_recovery,
+                schedule_start,
+                ongoing,
+                wording,
             ),
         )
         conn.commit()
@@ -500,7 +515,8 @@ def _build_dashboard_context():
                    l.repayment_amount, l.repayment_amount_encrypted,
                    l.repayment_frequency, l.repayment_frequency_encrypted,
                    l.borrower_email, l.borrower_email_encrypted,
-                   l.created_at, l.loan_type, l.encrypted_dek
+                   l.created_at, l.loan_type, l.encrypted_dek,
+                   l.schedule_start, l.ongoing, l.wording
             FROM loans l
             WHERE l.user_id = ?
             ORDER BY l.created_at DESC

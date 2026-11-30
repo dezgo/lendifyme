@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if charges %}Your Statement{% else %}Your Loan Details{% endif %} – LendifyMe{% endblock %}
+{% block title %}{% if charges %}Your Statement{% elif sched.wording_key != 'loan' %}Your {{ sched.w.Thing }}{% else %}Your Loan Details{% endif %} – LendifyMe{% endblock %}
 
 {% block extra_css %}
 .portal-container {
@@ -188,6 +188,9 @@ tr:hover {
     {% if charges %}
     <h1>What you owe{% if loan.borrower %}, {{ loan.borrower }}{% endif %}</h1>
     <p class="subtitle">Everything that's been charged, what you've paid, and what's left</p>
+    {% elif sched.wording_key != 'loan' or sched.ongoing %}
+    <h1>Your {{ sched.w.thing }}{% if loan.borrower %}, {{ loan.borrower }}{% endif %}</h1>
+    <p class="subtitle">What's been due, what you've paid, and when the next payment is due</p>
     {% else %}
     <h1>Your Loan Status</h1>
     <p class="subtitle">Track your loan balance and view payment history</p>
@@ -195,6 +198,23 @@ tr:hover {
 
     <div class="loan-summary">
         <h2>Current Balance</h2>
+        {% if sched.ongoing %}
+        <div class="summary-grid">
+            <div class="summary-item">
+                <strong>Due So Far</strong>
+                <div class="value">${{ '%.2f'|format(loan.amount) }}</div>
+            </div>
+            <div class="summary-item">
+                <strong>Total Paid</strong>
+                <div class="value">${{ '%.2f'|format(loan.amount_repaid) }}</div>
+            </div>
+            <div class="summary-item">
+                <strong>{% if loan.outstanding > 0.005 %}Behind{% elif loan.outstanding < -0.005 %}Paid Ahead{% else %}Balance{% endif %}</strong>
+                <div class="value">${{ '%.2f'|format(loan.outstanding|abs) }}</div>
+            </div>
+        </div>
+        {% include "_schedule_status.html" %}
+        {% else %}
         <div class="summary-grid">
             <div class="summary-item">
                 <strong>{% if charges %}Total Charged{% else %}Original Loan{% endif %}</strong>
@@ -218,6 +238,8 @@ tr:hover {
                 ✓ {% if charges %}All paid up — thank you!{% else %}This loan has been fully repaid!{% endif %}
             </div>
         {% endif %}
+        {% if sched.status %}{% include "_schedule_status.html" %}{% endif %}
+        {% endif %}
     </div>
 
     {% if charges %}
@@ -227,10 +249,14 @@ tr:hover {
     <h2>What's been charged ({{ charges|length }} items)</h2>
     {% set charges_total = loan.amount %}
     {% include "_charges_table.html" %}
+    {% elif sched.ongoing %}
+    {% if loan.note %}
+        <div class="info-section"><p>{{ loan.note }}</p></div>
+    {% endif %}
     {% else %}
-    <h2>Loan Details</h2>
+    <h2>{{ sched.w.Thing }} Details</h2>
     <div class="info-section">
-        <p><span class="info-label">Borrower:</span> {{ loan.borrower }}</p>
+        <p><span class="info-label">{{ sched.w.person }}:</span> {{ loan.borrower }}</p>
         <p><span class="info-label">Date Borrowed:</span> {{ loan.date_borrowed|format_date }}</p>
         {% if loan.date_due %}
             <p><span class="info-label">Due Date:</span> {{ loan.date_due|format_date }}</p>
@@ -282,11 +308,12 @@ tr:hover {
         </div>
     {% endif %}
 
+    {% if not sched.ongoing %}
     <h2>Notification Preferences</h2>
     <div class="info-section">
         {% if loan.notifications_enabled %}
             <p><span class="info-label">Email Notifications:</span> <strong style="color: #28a745;">Enabled</strong></p>
-            <p style="color: #6c757d; font-size: 0.9rem; margin-bottom: 1rem;">You'll receive email updates when payments are recorded on this loan.</p>
+            <p style="color: #6c757d; font-size: 0.9rem; margin-bottom: 1rem;">You'll receive email updates when payments are recorded{% if sched.wording_key == 'loan' %} on this loan{% endif %}.</p>
             <form method="post" action="/borrower/{{ token }}/notifications" style="margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="disable">
@@ -296,7 +323,7 @@ tr:hover {
             </form>
         {% else %}
             <p><span class="info-label">Email Notifications:</span> <strong style="color: #6c757d;">Disabled</strong></p>
-            <p style="color: #6c757d; font-size: 0.9rem; margin-bottom: 1rem;">You can still view your loan anytime via this portal, but you won't receive email updates.</p>
+            <p style="color: #6c757d; font-size: 0.9rem; margin-bottom: 1rem;">You can still view {% if sched.wording_key == 'loan' %}your loan{% else %}this page{% endif %} anytime, but you won't receive email updates.</p>
             <form method="post" action="/borrower/{{ token }}/notifications" style="margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="enable">
@@ -306,9 +333,10 @@ tr:hover {
             </form>
         {% endif %}
     </div>
+    {% endif %}
 
     <div class="footer">
-        <p>This is your private {% if charges %}statement{% else %}loan status page{% endif %}. Keep this link secure.</p>
+        <p>This is your private {% if charges %}statement{% elif sched.wording_key != 'loan' %}{{ sched.w.thing }} page{% else %}loan status page{% endif %}. Keep this link secure.</p>
         <p>Questions? Contact the person who sent you this link.</p>
     </div>
 </div>
