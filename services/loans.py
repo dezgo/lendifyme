@@ -84,7 +84,14 @@ def decrypt_loan_row(row, dek):
         'borrower_email': pick('borrower_email_encrypted'),
         'repayment_amount': to_float(pick('repayment_amount_encrypted')),
         'repayment_frequency': pick('repayment_frequency_encrypted'),
+        'lender_name': pick('lender_name_encrypted'),
     }
+
+
+def lender_name_for(fields, user_name=None, user_email=None):
+    """The name a borrower sees in emails: the loan's own setting, else the
+    lender's account name, else their email."""
+    return fields.get('lender_name') or user_name or user_email or 'Your lender'
 
 
 def get_user_subscription_tier(user_id=None):

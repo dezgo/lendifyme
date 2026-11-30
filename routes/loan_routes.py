@@ -120,6 +120,7 @@ def edit_loan(loan_id):
         note = request.form.get("note") or None
         repayment_amount = request.form.get("repayment_amount") or None
         repayment_frequency = request.form.get("repayment_frequency") or None
+        lender_name = (request.form.get("lender_name") or "").strip() or None
 
         if not (borrower and amount):
             conn.close()
@@ -153,7 +154,8 @@ def edit_loan(loan_id):
                 repayment_amount_encrypted = ?,
                 repayment_frequency_encrypted = ?,
                 date_borrowed = ?,
-                dek_server_wrapped = ?
+                dek_server_wrapped = ?,
+                lender_name_encrypted = ?
             WHERE id = ? AND user_id = ?
             """,
             (
@@ -165,6 +167,7 @@ def edit_loan(loan_id):
                 encrypt_field(repayment_frequency, dek) if repayment_frequency else None,
                 date_borrowed,
                 wrap_dek_for_server(dek) if request.form.get("auto_emails") else None,
+                encrypt_field(lender_name, dek) if lender_name else None,
                 loan_id,
                 get_current_user_id(),
             ),
@@ -190,6 +193,7 @@ def edit_loan(loan_id):
         "repayment_frequency": fields['repayment_frequency'],
         "amount_repaid": loan_row["amount_repaid"],
         "auto_emails": bool(loan_row["dek_server_wrapped"]),
+        "lender_name": fields['lender_name'],
     }
 
     conn.close()

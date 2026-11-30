@@ -5,7 +5,7 @@ from flask import Blueprint, render_template, request, session, redirect, flash,
 from helpers.decorators import login_required
 from helpers.session_helpers import get_current_user_id, get_user_password_from_session
 from helpers.db import get_db_connection
-from services.loans import get_loan_dek, decrypt_loan_row
+from services.loans import get_loan_dek, decrypt_loan_row, lender_name_for
 from services.encryption import hash_borrower_token, create_token_from_dek
 import sqlite3
 
@@ -165,7 +165,7 @@ def send_borrower_invite(loan_id):
     c.execute("""
         SELECT l.id, l.borrower, l.borrower_encrypted,
                l.borrower_email, l.borrower_email_encrypted,
-               l.amount, l.amount_encrypted,
+               l.amount, l.amount_encrypted, l.lender_name_encrypted,
                COALESCE(SUM(at.amount), 0) as amount_repaid
         FROM loans l
         LEFT JOIN applied_transactions at ON l.id = at.loan_id
@@ -229,7 +229,7 @@ def send_borrower_invite(loan_id):
                 to_email=email,
                 borrower_name=borrower,
                 portal_link=portal_link,
-                lender_name=session.get('user_name') or session.get('user_email')
+                lender_name=lender_name_for(fields, session.get('user_name'), session.get('user_email'))
             )
             flash(f"Invitation sent to {email}!", "success")
         except Exception as e:

@@ -43,7 +43,7 @@ def _api_user_id():
 def _send_email(conn, loan_id, user_id, payment):
     """Email the borrower if the loan is opted in. Returns True if sent."""
     from services.encryption import unwrap_dek_for_server, create_token_from_dek
-    from services.loans import decrypt_loan_row, has_feature
+    from services.loans import decrypt_loan_row, has_feature, lender_name_for
     from services.email_sender import send_payment_notification_email
 
     row = conn.execute("""
@@ -66,7 +66,8 @@ def _send_email(conn, loan_id, user_id, payment):
         to_email=fields["borrower_email"],
         borrower_name=fields["borrower"],
         portal_link=f"{current_app.config['APP_URL']}/borrower/{create_token_from_dek(dek)}",
-        lender_name=(lender["name"] or lender["email"] or "Your lender") if lender else "Your lender",
+        lender_name=lender_name_for(fields, lender["name"] if lender else None,
+                                    lender["email"] if lender else None),
         payment_amount=payment["amount"],
         payment_date=payment["date"],
         payment_description=payment["description"],

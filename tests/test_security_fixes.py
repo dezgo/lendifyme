@@ -181,3 +181,27 @@ def test_dashboard_locks_pending_keys_with_password(logged_in_client, app):
     conn.close()
     assert not stored.startswith("MIGRATION_PENDING:") and dek.decode() not in stored
     assert borrower_token_for(app, loan_id).encode() == dek
+
+
+def test_payment_email_uses_the_loans_own_lender_name(logged_in_client, client, app, api, monkeypatch):
+    monkeypatch.setenv("API_USER_ID", str(_user_id(app)))
+    loan_id = _make_loan(logged_in_client, app)
+    form = {"borrower": "Sabri", "amount": "1000", "date_borrowed": "2026-01-01", "auto_emails": "1"}
+    logged_in_client.post(f"/edit/{loan_id}", data=form | {"lender_name": "Dad"})
+    from services.encryption import encrypt_field, unwrap_dek_for_server
+    conn = sqlite3.connect(app.config["DATABASE"])
+    wrapped, = conn.execute("SELECT dek_server_wrapped FROM loans WHERE id = ?", (loan_id,)).fetchone()
+    with app.app_context():
+        dek = unwrap_dek_for_server(wrapped)
+    conn.execute("UPDATE loans SET borrower_email_encrypted = ? WHERE id = ?",
+                 (encrypt_field("sabri@example.com", dek), loan_id))
+    conn.commit()
+    conn.close()
+    _pay(client, loan_id, "n1")
+    assert api[-1]["lender_name"] == "Dad"
+    assert b'value="Dad"' in logged_in_client.get(f"/edit/{loan_id}").data
+
+    # Cleared: falls back to the account name
+    logged_in_client.post(f"/edit/{loan_id}", data=form | {"lender_name": ""})
+    _pay(client, loan_id, "n2")
+    assert api[-1]["lender_name"] == "Test User"

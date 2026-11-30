@@ -1695,6 +1695,18 @@ def migrate_v39_borrower_token_fingerprints(conn):
               "ON applied_transactions(loan_id, source_txn_id)")
     conn.commit()
 
+def migrate_v40_per_loan_lender_name(conn):
+    """
+    Migration v40: the name a borrower sees in emails about their loan
+    ("Dad" for family, a first name for friends), encrypted with the loan's DEK.
+    """
+    c = conn.cursor()
+    c.execute("PRAGMA table_info(loans)")
+    if 'lender_name_encrypted' not in {r[1] for r in c.fetchall()}:
+        c.execute("ALTER TABLE loans ADD COLUMN lender_name_encrypted TEXT")
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------
 # Migration table — add new migrations here as (version, function) tuples.
 # Defined at the bottom of the file so all migrate_vN functions are in scope.
@@ -1739,4 +1751,5 @@ MIGRATIONS = [
     (37, migrate_v37_create_loan_charges),
     (38, migrate_v38_up_auto_sync),
     (39, migrate_v39_borrower_token_fingerprints),
+    (40, migrate_v40_per_loan_lender_name),
 ]

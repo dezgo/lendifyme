@@ -264,7 +264,7 @@ def apply_match_handler():
                     SELECT l.id, l.borrower, l.borrower_encrypted, l.borrower_email, l.borrower_email_encrypted,
                            l.amount, l.amount_encrypted,
                            COALESCE(SUM(at.amount), 0) as current_repaid, l.loan_type, l.borrower_notifications_enabled,
-                           l.encrypted_dek
+                           l.encrypted_dek, l.lender_name_encrypted
                     FROM loans l
                     LEFT JOIN applied_transactions at ON l.id = at.loan_id
                     WHERE l.id = ? AND l.user_id = ?
@@ -308,7 +308,8 @@ def apply_match_handler():
 
                     if borrower_email and access_token and notifications_enabled and has_feature(get_current_user_id(), 'email_notifications'):
                         portal_link = f"{app.config['APP_URL']}/borrower/{access_token}"
-                        lender_name = session.get('user_name') or session.get('user_email', 'Your lender')
+                        from services.loans import lender_name_for
+                        lender_name = lender_name_for(fields, session.get('user_name'), session.get('user_email'))
 
                         try:
                             from services.email_sender import send_payment_notification_email
