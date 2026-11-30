@@ -15,7 +15,10 @@ from services.auth_helpers import (
 )
 from services.email_sender import send_magic_link_email
 from helpers.decorators import login_required
-from helpers.session_helpers import get_current_user_id
+from helpers.session_helpers import (
+    get_current_user_id, set_session_password, get_session_secret,
+    has_session_secret, pop_session_secret,
+)
 from helpers.events import log_event
 from helpers.db import get_db_connection, get_db_path
 
@@ -261,8 +264,8 @@ def login():
                 session['user_email'] = user_email
                 session['user_name'] = user_name
                 session['is_admin'] = (user_role == 'admin')
-                # Store password in session for zero-knowledge encryption of bank credentials
-                session['user_password'] = password
+                # Kept in the session (encrypted) so loans can be unlocked per request
+                set_session_password(password)
                 # Clear recovery login flag (they logged in normally)
                 session.pop('logged_in_via_recovery', None)
 
@@ -285,7 +288,7 @@ def login():
 
                     if loans_to_migrate:
                         # Check if we have master recovery key in session (from recent password setup)
-                        master_recovery_key = session.get('master_recovery_key')
+                        master_recovery_key = get_session_secret('master_recovery_key')
 
                         if not master_recovery_key:
                             # User doesn't have recovery key in session - try to verify it from password
@@ -592,15 +595,15 @@ def resend_verification():
 @login_required
 def show_recovery_phrase():
     """Show master recovery phrase after password setup (one-time view)."""
-    if 'show_master_recovery_phrase' not in session:
+    if not has_session_secret('show_master_recovery_phrase'):
         flash("No recovery phrase to show", "error")
         return redirect(url_for('dashboard.index'))
 
-    master_recovery_phrase = session.get('show_master_recovery_phrase')
+    master_recovery_phrase = get_session_secret('show_master_recovery_phrase')
     redirect_to = request.args.get('redirect')  # Where to redirect after showing phrase
 
     # Clear from session after showing once
-    session.pop('show_master_recovery_phrase', None)
+    pop_session_secret('show_master_recovery_phrase')
 
     return render_template("recovery_phrase.html", master_recovery_phrase=master_recovery_phrase, redirect_to=redirect_to)
 

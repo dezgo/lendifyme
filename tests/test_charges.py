@@ -1,4 +1,5 @@
 """Itemised charges synced from Up tags."""
+from conftest import borrower_token_for
 import sqlite3
 import pytest
 
@@ -40,9 +41,9 @@ def _make_loan(client, app):
     client.post("/", data={"borrower": "Gemma", "amount": "0.01", "date_borrowed": "2026-11-12",
                            "loan_type": "lending"})
     conn = sqlite3.connect(app.config["DATABASE"])
-    loan_id, token = conn.execute("SELECT id, borrower_access_token FROM loans").fetchone()
+    loan_id, = conn.execute("SELECT id FROM loans").fetchone()
     conn.close()
-    return loan_id, token
+    return loan_id, borrower_token_for(app, loan_id)
 
 
 SYNC_FORM = {"up_token": "up:yeah:fake", "tag_0": "Gemma", "share_0": "100%",

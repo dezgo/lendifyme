@@ -167,3 +167,13 @@ def client(app):
     app.test_client_class = CSRFClient
     with app.test_client() as c:
         yield c
+
+
+def borrower_token_for(app, loan_id, password='testpassword123'):
+    """A loan's borrower link token, rebuilt the way lender pages do: from the
+    DEK unlocked with the lender's password (the database only stores its
+    fingerprint)."""
+    from services.loans import get_loan_dek
+    from services.encryption import create_token_from_dek
+    with app.app_context():
+        return create_token_from_dek(get_loan_dek(loan_id, user_password=password))

@@ -1661,6 +1661,36 @@ def migrate_v38_up_auto_sync(conn):
     conn.commit()
 
 
+def migrate_v39_borrower_token_fingerprints(conn):
+    """
+    Migration v39: stop storing borrower links in the clear.
+
+    A borrower link's token is the loan's DEK, so keeping it in
+    loans.borrower_access_token let anyone with a copy of the database decrypt
+    every loan. Now the database keeps only its SHA-256 fingerprint
+    (borrower_token_hash) for lookups; lenders' pages rebuild the link from the
+    DEK they unlock with their password. Existing links keep working.
+
+    Also adds loans.dek_server_wrapped: the DEK wrapped with the server key,
+    set only for loans the lender opts into automatic payment emails.
+    """
+    import hashlib
+    c = conn.cursor()
+    c.execute("PRAGMA table_info(loans)")
+    cols = {r[1] for r in c.fetchall()}
+    if 'borrower_token_hash' not in cols:
+        c.execute("ALTER TABLE loans ADD COLUMN borrower_token_hash TEXT")
+    if 'dek_server_wrapped' not in cols:
+        c.execute("ALTER TABLE loans ADD COLUMN dek_server_wrapped TEXT")
+    rows = c.execute("SELECT id, borrower_access_token FROM loans "
+                     "WHERE borrower_access_token IS NOT NULL").fetchall()
+    for loan_id, token in rows:
+        c.execute("UPDATE loans SET borrower_token_hash = ?, borrower_access_token = NULL WHERE id = ?",
+                  (hashlib.sha256(token.encode("utf-8")).hexdigest(), loan_id))
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_loans_borrower_token_hash "
+              "ON loans(borrower_token_hash)")
+    conn.commit()
+
 # ---------------------------------------------------------------------------
 # Migration table — add new migrations here as (version, function) tuples.
 # Defined at the bottom of the file so all migrate_vN functions are in scope.
@@ -1704,4 +1734,5 @@ MIGRATIONS = [
     (36, migrate_v36_add_live_support_tokens),
     (37, migrate_v37_create_loan_charges),
     (38, migrate_v38_up_auto_sync),
+    (39, migrate_v39_borrower_token_fingerprints),
 ]

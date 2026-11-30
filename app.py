@@ -163,6 +163,10 @@ app.register_blueprint(charges_bp)
 
 from routes.borrower import borrower_bp
 app.register_blueprint(borrower_bp)
+
+from routes.api import api_bp
+csrf.exempt(api_bp)  # machine API, authenticated by X-API-Key instead
+app.register_blueprint(api_bp)
 app.logger.info("Registered borrower blueprint")
 print("✅ Registered borrower blueprint")
 

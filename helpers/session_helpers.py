@@ -12,9 +12,48 @@ def get_current_user_id():
     return session.get('user_id')
 
 
+# Flask's session is a signed but readable cookie, so secrets in it are
+# encrypted with the server key. Each lives under "<name>_enc"; a plain
+# "<name>" left by a session from before this change is upgraded on first read.
+def set_session_secret(name, value):
+    from services.encryption import server_fernet
+    session.pop(name, None)
+    session[name + "_enc"] = server_fernet().encrypt(value.encode()).decode()
+
+
+def get_session_secret(name):
+    from cryptography.fernet import InvalidToken
+    from services.encryption import server_fernet
+    blob = session.get(name + "_enc")
+    if blob:
+        try:
+            return server_fernet().decrypt(blob.encode()).decode()
+        except InvalidToken:
+            return None
+    plain = session.get(name)
+    if plain:
+        set_session_secret(name, plain)
+    return plain
+
+
+def pop_session_secret(name):
+    value = get_session_secret(name)
+    session.pop(name + "_enc", None)
+    session.pop(name, None)
+    return value
+
+
+def has_session_secret(name):
+    return (name + "_enc") in session or name in session
+
+
+def set_session_password(password):
+    set_session_secret('user_password', password)
+
+
 def get_user_password_from_session():
     """Get the user's password from session (needed for decryption)."""
-    return session.get('user_password')
+    return get_session_secret('user_password')
 
 
 def is_user_admin():

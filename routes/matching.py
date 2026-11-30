@@ -3,10 +3,11 @@ Transaction matching routes - CSV import, matching, review, apply/reject.
 """
 from flask import Blueprint, render_template, request, session, redirect, flash, jsonify, current_app as app
 from helpers.decorators import login_required
-from helpers.session_helpers import get_current_user_id, is_email_verified
+from helpers.session_helpers import get_current_user_id, is_email_verified, get_user_password_from_session
 from helpers.events import log_event
 from helpers.db import get_db_connection, get_db_path
 from services.loans import get_loan_dek, decrypt_loan_row
+from services.encryption import create_token_from_dek
 from services.transaction_matcher import match_transactions_to_loans, parse_csv_transactions
 from datetime import datetime, timedelta
 import json
@@ -78,7 +79,7 @@ def match_transactions():
             transaction_dicts = parse_csv_transactions(csv_content)
 
             # Get user password from session (required for decrypting loan data)
-            user_password = session.get('user_password')
+            user_password = get_user_password_from_session()
             if not user_password:
                 flash("Please log in with your password to match transactions.", "error")
                 return redirect("/login")
@@ -252,7 +253,7 @@ def apply_match_handler():
                 loan_id = match['loan']['id']
                 transaction = match['transaction']
 
-                user_password = session.get('user_password')
+                user_password = get_user_password_from_session()
                 if not user_password:
                     conn.close()
                     return jsonify({'error': 'Please log in with your password'}), 401
@@ -261,7 +262,7 @@ def apply_match_handler():
                 c = conn.cursor()
                 c.execute("""
                     SELECT l.id, l.borrower, l.borrower_encrypted, l.borrower_email, l.borrower_email_encrypted,
-                           l.borrower_access_token, l.amount, l.amount_encrypted,
+                           l.amount, l.amount_encrypted,
                            COALESCE(SUM(at.amount), 0) as current_repaid, l.loan_type, l.borrower_notifications_enabled,
                            l.encrypted_dek
                     FROM loans l
@@ -279,7 +280,7 @@ def apply_match_handler():
                     borrower_email = fields['borrower_email']
                     loan_amount = fields['amount'] or 0.0
 
-                    access_token = loan_row['borrower_access_token']
+                    access_token = create_token_from_dek(dek) if dek else None
                     current_repaid = loan_row['current_repaid']
                     notifications_enabled = loan_row['borrower_notifications_enabled']
 

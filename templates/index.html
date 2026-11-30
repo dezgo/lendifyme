@@ -426,7 +426,7 @@
     <div class="verification-banner-icon">🔒</div>
     <div class="verification-banner-content">
         <div class="verification-banner-title" style="color: white;">Secure Your Account</div>
-        <div class="verification-banner-text" style="color: rgba(255,255,255,0.9);">Set up a password to encrypt your loan data with zero-knowledge encryption. Your data will be completely private!</div>
+        <div class="verification-banner-text" style="color: rgba(255,255,255,0.9);">Set up a password to encrypt your loan data. Only your password can unlock it.</div>
     </div>
     <a href="/settings/password?redirect=dashboard" class="verification-banner-btn" style="text-decoration: none; background: white; color: #667eea;">
         Set Up Password
@@ -528,7 +528,7 @@ function toggleUnlockMethod() {
             <span>🔒</span> Set Up Password to Add Loans
         </a>
         {% endif %}
-        {% if session.user_password %}
+        {% if session.user_password_enc or session.user_password %}
         <a href="/match" class="btn btn-secondary">📊 Match Transactions</a>
         {% endif %}
     </div>

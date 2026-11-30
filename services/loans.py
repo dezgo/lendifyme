@@ -6,6 +6,7 @@ Contains encryption, decryption, and subscription limit checking for loans.
 import json
 import secrets
 from flask import current_app
+from services.encryption import create_token_from_dek
 from helpers.db import get_db_connection
 from helpers.session_helpers import (
     get_current_user_id,
@@ -461,7 +462,7 @@ def decrypt_loans(cursor, rows, user_password):
                 fields['repayment_frequency'],
                 fields['bank_name'],
                 row["created_at"],
-                row["borrower_access_token"],
+                create_token_from_dek(dek),
                 fields['borrower_email'],
                 row["loan_type"],
             )

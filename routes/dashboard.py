@@ -20,6 +20,9 @@ from helpers.decorators import login_required
 from helpers.events import log_event
 from helpers.session_helpers import (
     get_current_user_id,
+    set_session_password,
+    set_session_secret,
+    get_session_secret,
     get_user_encryption_salt,
     get_user_password_from_session,
     is_email_verified,
@@ -100,7 +103,7 @@ def unlock_with_password():
 
         from werkzeug.security import check_password_hash
         if check_password_hash(password_hash, password):
-            session['user_password'] = password
+            set_session_password(password)
             flash("Loans unlocked successfully!", "success")
             return redirect("/")
         flash("Incorrect password", "error")
@@ -117,9 +120,9 @@ def unlock_with_password():
         normalized_phrase = normalize_recovery_phrase(recovery_phrase)
 
         if check_password_hash(recovery_key_hash, normalized_phrase):
-            session['user_password'] = normalized_phrase
+            set_session_password(normalized_phrase)
             # Also store the recovery key itself for future loan creation
-            session['master_recovery_key'] = normalized_phrase
+            set_session_secret('master_recovery_key', normalized_phrase)
             flash("Loans unlocked successfully with recovery phrase!", "success")
             return redirect("/")
         flash("Incorrect recovery phrase", "error")
@@ -363,6 +366,7 @@ def _create_encrypted_loan(
     """Do the encryption + insert. Returns True on success and flashes on failure."""
     from services.encryption import (
         create_token_from_dek,
+        hash_borrower_token,
         encrypt_dek_with_password,
         encrypt_dek_with_recovery_phrase,
         generate_dek,
@@ -388,7 +392,7 @@ def _create_encrypted_loan(
         encrypted_dek = encrypt_dek_with_password(dek, user_password, encryption_salt)
 
         encrypted_dek_recovery = None
-        master_recovery_key = session.get("master_recovery_key")
+        master_recovery_key = get_session_secret('master_recovery_key')
         if master_recovery_key:
             encrypted_dek_recovery = encrypt_dek_with_recovery_phrase(dek, master_recovery_key, encryption_salt)
 
@@ -409,7 +413,7 @@ def _create_encrypted_loan(
             INSERT INTO loans (
                 borrower_encrypted, bank_name_encrypted, amount_encrypted, note_encrypted,
                 date_borrowed, repayment_amount_encrypted, repayment_frequency_encrypted,
-                user_id, borrower_access_token, loan_type, encrypted_dek, encrypted_dek_recovery
+                user_id, borrower_token_hash, loan_type, encrypted_dek, encrypted_dek_recovery
             )
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
@@ -422,7 +426,7 @@ def _create_encrypted_loan(
                 encrypted_fields["repayment_amount_encrypted"],
                 encrypted_fields["repayment_frequency_encrypted"],
                 get_current_user_id(),
-                access_token,
+                hash_borrower_token(access_token),
                 loan_type,
                 encrypted_dek,
                 encrypted_dek_recovery,
@@ -496,7 +500,7 @@ def _build_dashboard_context():
                    l.repayment_amount, l.repayment_amount_encrypted,
                    l.repayment_frequency, l.repayment_frequency_encrypted,
                    l.borrower_email, l.borrower_email_encrypted,
-                   l.created_at, l.borrower_access_token, l.loan_type, l.encrypted_dek
+                   l.created_at, l.loan_type, l.encrypted_dek
             FROM loans l
             WHERE l.user_id = ?
             ORDER BY l.created_at DESC

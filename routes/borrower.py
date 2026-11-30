@@ -6,6 +6,7 @@ from helpers.decorators import login_required
 from helpers.session_helpers import get_current_user_id, get_user_password_from_session
 from helpers.db import get_db_connection
 from services.loans import get_loan_dek, decrypt_loan_row
+from services.encryption import hash_borrower_token, create_token_from_dek
 import sqlite3
 
 # Create blueprint
@@ -34,8 +35,8 @@ def borrower_portal(token):
                l.borrower_email, l.borrower_email_encrypted,
                l.borrower_notifications_enabled
         FROM loans l
-        WHERE l.borrower_access_token = ?
-    """, (token,))
+        WHERE l.borrower_token_hash = ?
+    """, (hash_borrower_token(token),))
     loan_row = c.fetchone()
 
     if not loan_row:
@@ -128,7 +129,7 @@ def borrower_toggle_notifications(token):
     c = conn.cursor()
 
     # Find loan by access token
-    c.execute("SELECT id, borrower FROM loans WHERE borrower_access_token = ?", (token,))
+    c.execute("SELECT id, borrower FROM loans WHERE borrower_token_hash = ?", (hash_borrower_token(token),))
     loan_data = c.fetchone()
 
     if not loan_data:
@@ -163,7 +164,7 @@ def send_borrower_invite(loan_id):
     # Verify loan ownership and get loan details (including encrypted columns)
     c.execute("""
         SELECT l.id, l.borrower, l.borrower_encrypted,
-               l.borrower_access_token, l.borrower_email, l.borrower_email_encrypted,
+               l.borrower_email, l.borrower_email_encrypted,
                l.amount, l.amount_encrypted,
                COALESCE(SUM(at.amount), 0) as amount_repaid
         FROM loans l
@@ -186,7 +187,8 @@ def send_borrower_invite(loan_id):
     borrower = fields['borrower']
     amount = fields['amount'] or 0.0
     borrower_email = fields['borrower_email']
-    access_token = loan_row['borrower_access_token']
+    # The link is rebuilt from the DEK; the database only keeps its fingerprint
+    access_token = create_token_from_dek(dek) if dek else None
     amount_repaid = float(loan_row['amount_repaid']) if loan_row['amount_repaid'] is not None else 0.0
 
     if not access_token:

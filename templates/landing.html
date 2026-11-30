@@ -292,7 +292,7 @@
         <h1>Track Your Loans, Effortlessly</h1>
         <p>Stop wondering who owes you what. LendifyMe helps you track loans to friends and family — and matches repayments straight from your bank statement.</p>
         <p style="font-size: 1rem; opacity: 0.9; margin-top: -1rem; margin-bottom: 2rem;">
-            🔒 <strong>Zero-Knowledge Encryption</strong> — Your loan data is encrypted so not even we can read it
+            🔒 <strong>Encrypted with your password</strong> — a copy of our database can't read your loans
         </p>
         <div class="cta-buttons">
             <a href="/register" class="btn btn-primary">Get Started Free</a>
@@ -321,8 +321,8 @@
             </div>
             <div class="feature-card">
                 <div class="feature-icon">🔒</div>
-                <h3>Zero-Knowledge Privacy</h3>
-                <p>Your loan data is encrypted with your password before reaching our servers. Not even our admins can read it — true privacy.</p>
+                <h3>Private by Design</h3>
+                <p>Your loan details are encrypted with a key that only your password unlocks. We don't keep that key, so the data we store can't be read on its own.</p>
             </div>
             <div class="feature-card">
                 <div class="feature-icon">💰</div>
@@ -379,29 +379,29 @@
         <div class="security-content">
             <h2>🛡️ Bank-Grade Privacy, Built-In</h2>
             <p class="security-intro">
-                Unlike other loan trackers, your sensitive financial data never sits unencrypted on our servers. We use <strong>envelope encryption with zero-knowledge architecture</strong> — the same technology used by password managers and encrypted messaging apps.
+                Your borrowers' names, loan amounts and notes are never stored unencrypted. We use <strong>envelope encryption</strong>: every loan has its own key, and that key is locked with your password.
             </p>
             <div class="security-features">
                 <div class="security-item">
                     <h4>🔐 Encrypted at Rest</h4>
-                    <p>All loan data, borrower names, amounts, and bank details are encrypted with AES-256 using unique keys per loan.</p>
+                    <p>Borrower names, loan amounts, notes and bank details are encrypted with a unique key for each loan.</p>
                 </div>
                 <div class="security-item">
                     <h4>🔑 Your Password = Your Key</h4>
-                    <p>Encryption keys are derived from your password. Without your password, the data is unreadable — even to us.</p>
+                    <p>Each loan's key is locked with your password. Without it, the stored data is unreadable — to us as well.</p>
                 </div>
                 <div class="security-item">
-                    <h4>👤 True Zero-Knowledge</h4>
-                    <p>Server admins can't access your loan details, borrower information, or transaction data. Your privacy is guaranteed.</p>
+                    <h4>🗄️ No Keys on File</h4>
+                    <p>Your password unlocks your loans only while you're logged in, so a stolen copy of our database is unreadable. The one exception is a loan you switch automatic payment emails on for: we keep its key locked with our server key so the emails can go out while you're away.</p>
                 </div>
                 <div class="security-item">
                     <h4>🔗 Secure Sharing</h4>
-                    <p>Borrower portal links include decryption keys, so borrowers can view their data without needing your password.</p>
+                    <p>A borrower's link carries their loan's key, so they can view it without your password. We store only a fingerprint of each link, never the link itself.</p>
                 </div>
             </div>
             <div style="margin-top: 2rem;">
-                <span class="security-badge">✓ End-to-End Encrypted</span>
-                <span class="security-badge">✓ Zero-Knowledge Architecture</span>
+                <span class="security-badge">✓ Encrypted at Rest</span>
+                <span class="security-badge">✓ A Unique Key per Loan</span>
             </div>
         </div>
     </div>

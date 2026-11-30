@@ -2,9 +2,9 @@
 Itemised charges — sync a loan's charges from tagged Up transactions.
 """
 import sqlite3
-from flask import Blueprint, render_template, request, redirect, flash, session
+from flask import Blueprint, render_template, request, redirect, flash
 from helpers.decorators import login_required
-from helpers.session_helpers import get_current_user_id
+from helpers.session_helpers import get_current_user_id, get_user_password_from_session
 from helpers.db import get_db_path
 from helpers.events import log_event
 from services.loans import get_loan_dek, decrypt_loan_row
@@ -63,7 +63,7 @@ def sync_charges(loan_id):
     from services import up_bank
     from services.encryption import encrypt_field
 
-    user_password = session.get('user_password')
+    user_password = get_user_password_from_session()
     if not user_password:
         flash("Please log in with your password first.", "error")
         return redirect("/login")
@@ -140,7 +140,7 @@ def sync_charges(loan_id):
 def _manual_context(loan_id):
     """Open the DB and unlock an owned loan for a manual-charge change.
     Returns (conn, dek) or (None, None) after flashing why."""
-    user_password = session.get('user_password')
+    user_password = get_user_password_from_session()
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
     if not _load_owned_loan(conn.cursor(), loan_id):

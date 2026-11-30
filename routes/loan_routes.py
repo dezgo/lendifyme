@@ -3,7 +3,7 @@ Loan management routes blueprint.
 
 Handles loan creation, editing, deletion, repayments, and transaction history.
 """
-from flask import Blueprint, render_template, request, redirect, flash, Response, session, current_app
+from flask import Blueprint, render_template, request, redirect, flash, Response, current_app
 from io import StringIO
 import csv
 import sqlite3
@@ -89,7 +89,7 @@ def repay(loan_id):
 @loan_bp.route("/edit/<int:loan_id>", methods=["GET", "POST"])
 @login_required
 def edit_loan(loan_id):
-    from services.encryption import encrypt_field  # local import to avoid circulars
+    from services.encryption import encrypt_field, wrap_dek_for_server  # local import to avoid circulars
 
     conn = sqlite3.connect(get_db_path())
     conn.row_factory = sqlite3.Row
@@ -152,7 +152,8 @@ def edit_loan(loan_id):
                 note_encrypted = ?,
                 repayment_amount_encrypted = ?,
                 repayment_frequency_encrypted = ?,
-                date_borrowed = ?
+                date_borrowed = ?,
+                dek_server_wrapped = ?
             WHERE id = ? AND user_id = ?
             """,
             (
@@ -163,6 +164,7 @@ def edit_loan(loan_id):
                 encrypt_field(str(repayment_amount_float), dek) if repayment_amount_float else None,
                 encrypt_field(repayment_frequency, dek) if repayment_frequency else None,
                 date_borrowed,
+                wrap_dek_for_server(dek) if request.form.get("auto_emails") else None,
                 loan_id,
                 get_current_user_id(),
             ),
@@ -187,6 +189,7 @@ def edit_loan(loan_id):
         "repayment_amount": fields['repayment_amount'],
         "repayment_frequency": fields['repayment_frequency'],
         "amount_repaid": loan_row["amount_repaid"],
+        "auto_emails": bool(loan_row["dek_server_wrapped"]),
     }
 
     conn.close()
@@ -216,7 +219,7 @@ def loan_transactions(loan_id):
     from services.loans import get_loan_dek
 
     # Get user password from session for decryption
-    user_password = session.get('user_password')
+    user_password = get_user_password_from_session()
     if not user_password:
         flash("Please log in with your password to view transactions.", "error")
         return redirect("/login")
@@ -303,7 +306,7 @@ def export_loan_transactions(loan_id):
         return redirect("/pricing")
 
     # Get user password from session for decryption
-    user_password = session.get('user_password')
+    user_password = get_user_password_from_session()
     if not user_password:
         flash("Please log in with your password to export transactions.", "error")
         return redirect("/login")

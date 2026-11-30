@@ -1,11 +1,21 @@
 # services/encryption.py
 """
-Zero-knowledge encryption utilities.
+Loan encryption utilities.
 
 Encryption keys are derived from the user's password (PBKDF2-HMAC-SHA256, OWASP
 2023 iterations). Each loan has its own data encryption key (DEK), which is
-wrapped with the user's password and optionally with a recovery phrase. The
-server never sees a key it can use without the user's password.
+wrapped with the user's password and optionally with a recovery phrase.
+
+What this does and doesn't promise: the database on its own can't be read. The
+server stores no key it can use by itself, with two deliberate exceptions:
+  - the borrower link carries the loan's DEK, so the database keeps only a
+    SHA-256 fingerprint of it (hash_borrower_token) for looking loans up;
+  - a lender can opt a loan into automatic payment emails, which keeps that
+    loan's DEK wrapped with the server key (wrap_dek_for_server), because those
+    emails go out while nobody is logged in.
+While a user is logged in, the server necessarily unlocks their loans to render
+pages, so this is not zero-knowledge. Secrets kept in the login cookie are
+encrypted with the server key (helpers/session_helpers.py).
 """
 
 from cryptography.fernet import Fernet
@@ -14,6 +24,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 import os
 import secrets
 import base64
+import hashlib
 
 
 # ============================================================================
@@ -293,6 +304,39 @@ def extract_dek_from_token(token: str) -> bytes:
         return token.encode('utf-8')
     except Exception as e:
         raise ValueError(f"Invalid borrower access token: {e}")
+
+
+def hash_borrower_token(token: str) -> str:
+    """The fingerprint stored in loans.borrower_token_hash.
+
+    The token is the loan's DEK, so only this one-way hash goes in the
+    database: enough to find the loan when a link is opened, useless for
+    decrypting it.
+    """
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def server_fernet() -> Fernet:
+    """Fernet keyed by the server's ENCRYPTION_KEY.
+
+    Falls back to a key derived from the Flask SECRET_KEY when ENCRYPTION_KEY
+    isn't set (local dev, tests), so callers always get a usable key.
+    """
+    key = os.getenv("ENCRYPTION_KEY")
+    if key:
+        return Fernet(key.encode())
+    from flask import current_app
+    secret = (current_app.secret_key or "").encode()
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(b"lendifyme-server:" + secret).digest()))
+
+
+def wrap_dek_for_server(dek: bytes) -> str:
+    """Wrap a DEK with the server key (loans.dek_server_wrapped)."""
+    return server_fernet().encrypt(dek).decode()
+
+
+def unwrap_dek_for_server(blob: str) -> bytes:
+    return server_fernet().decrypt(blob.encode())
 
 
 def encrypt_dek_with_password(dek: bytes, password: str, salt_b64: str) -> str:

@@ -102,6 +102,15 @@ h1 {
     <label>Note (optional)</label>
     <textarea name="note">{{ loan.note if loan.note else '' }}</textarea>
 
+    <label style="display: flex; gap: 0.5rem; align-items: flex-start; font-weight: normal;">
+        <input type="checkbox" name="auto_emails" value="1" {% if loan.auto_emails %}checked{% endif %} style="width: auto; margin-top: 0.2rem;">
+        <span>Email the borrower automatically when a repayment is recorded for them, even when I'm not logged in</span>
+    </label>
+    <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
+        To send these, LendifyMe keeps a copy of this loan's key locked with our server key. A copy of
+        our database still can't read the loan, but someone who broke into the server itself could.
+    </p>
+
     <button type="submit">Save Changes</button>
 </form>
 {% endblock %}

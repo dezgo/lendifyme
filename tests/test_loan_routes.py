@@ -1,3 +1,4 @@
+from conftest import borrower_token_for
 import pytest
 import sqlite3
 from helpers.db import get_db_connection
@@ -310,24 +311,11 @@ class TestBorrowerPortal:
 
     def test_borrower_portal_with_valid_token(self, app, client_with_loan):
         """Test that borrower portal loads with valid token."""
-        # Get loan with borrower_access_token (most recently created loan)
         db_path = app.config['DATABASE']
         conn = sqlite3.connect(str(db_path))
-        c = conn.cursor()
-        c.execute("SELECT id, borrower_access_token FROM loans ORDER BY id DESC LIMIT 1")
-        loan = c.fetchone()
-        loan_id, borrower_access_token = loan
+        loan_id, = conn.execute("SELECT id FROM loans ORDER BY id DESC LIMIT 1").fetchone()
         conn.close()
-
-        # If no portal token, create one
-        if not borrower_access_token:
-            from services.auth_helpers import generate_magic_link_token
-            borrower_access_token = generate_magic_link_token()
-            conn = sqlite3.connect(str(db_path))
-            c = conn.cursor()
-            c.execute("UPDATE loans SET borrower_access_token = ? WHERE id = ?", (borrower_access_token, loan_id))
-            conn.commit()
-            conn.close()
+        borrower_access_token = borrower_token_for(app, loan_id)
 
         response = client_with_loan.get(f'/borrower/{borrower_access_token}')
 

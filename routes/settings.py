@@ -3,7 +3,10 @@ Settings routes - password, recovery phrase, bank connections management.
 """
 from flask import Blueprint, render_template, request, session, redirect, flash, current_app as app
 from helpers.decorators import login_required
-from helpers.session_helpers import get_current_user_id, is_email_verified
+from helpers.session_helpers import (
+    get_current_user_id, is_email_verified, get_user_password_from_session,
+    set_session_password, set_session_secret,
+)
 from helpers.events import log_event
 from helpers.db import get_db_connection, get_db_path
 
@@ -109,14 +112,14 @@ def settings_password():
             conn.close()
 
             # Store password in session for immediate bank connection setup and loan encryption
-            session['user_password'] = new_password
+            set_session_password(new_password)
 
             # Store master recovery key in session for dual-encrypting loans
             # (Similar to how we store password in session)
-            session['master_recovery_key'] = master_recovery_key
+            set_session_secret('master_recovery_key', master_recovery_key)
 
             # Store master recovery phrase for display (one-time view)
-            session['show_master_recovery_phrase'] = master_recovery_key
+            set_session_secret('show_master_recovery_phrase', master_recovery_key)
 
             # Redirect to recovery phrase display page
             return redirect("/auth/recovery-phrase")
@@ -153,7 +156,7 @@ def settings_password():
             conn.close()
 
             # Store password in session
-            session['user_password'] = new_password
+            set_session_password(new_password)
 
             flash("Account upgraded successfully.", "success")
             return redirect("/settings/password")
@@ -252,7 +255,7 @@ def settings_password():
                     from services.encryption import decrypt_dek_with_password, encrypt_dek_with_password
 
                     # Use auth credential (password, recovery phrase, or session password)
-                    old_credential = auth_credential if auth_credential else session.get('user_password')
+                    old_credential = auth_credential if auth_credential else get_user_password_from_session()
 
                     reencrypted_count = 0
                     for loan_id, encrypted_dek in loans_to_reencrypt:
@@ -290,7 +293,7 @@ def settings_password():
 
             # Clear recovery login flag and store new password in session
             session.pop('logged_in_via_recovery', None)
-            session['user_password'] = new_password
+            set_session_password(new_password)
 
             # Redirect to success page
             return redirect("/settings/password/success")
@@ -436,10 +439,10 @@ def settings_recovery():
         conn.close()
 
         # Store new recovery phrase in session for dual-encrypting future loans
-        session['master_recovery_key'] = new_recovery_phrase
+        set_session_secret('master_recovery_key', new_recovery_phrase)
 
         # Store recovery phrase for display (one-time view)
-        session['show_master_recovery_phrase'] = new_recovery_phrase
+        set_session_secret('show_master_recovery_phrase', new_recovery_phrase)
 
         # Redirect to recovery phrase display page
         return redirect("/auth/recovery-phrase?regenerated=1")
