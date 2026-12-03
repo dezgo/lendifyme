@@ -131,6 +131,7 @@ def edit_loan(loan_id):
         repayment_amount = request.form.get("repayment_amount") or None
         repayment_frequency = request.form.get("repayment_frequency") or None
         lender_name = (request.form.get("lender_name") or "").strip() or None
+        borrower_email = (request.form.get("borrower_email") or "").strip() or None
         ongoing = 1 if request.form.get("ongoing") else 0
         wording = request.form.get("wording")
         if wording not in ("loan", "rent", "payments"):
@@ -174,6 +175,8 @@ def edit_loan(loan_id):
                 date_borrowed = ?,
                 dek_server_wrapped = ?,
                 lender_name_encrypted = ?,
+                borrower_email_encrypted = ?,
+                borrower_email = NULL,
                 schedule_start = ?,
                 ongoing = ?,
                 wording = ?
@@ -189,6 +192,7 @@ def edit_loan(loan_id):
                 date_borrowed,
                 wrap_dek_for_server(dek) if request.form.get("auto_emails") else None,
                 encrypt_field(lender_name, dek) if lender_name else None,
+                encrypt_field(borrower_email, dek) if borrower_email else None,
                 schedule_start,
                 ongoing,
                 wording,
@@ -218,6 +222,7 @@ def edit_loan(loan_id):
         "amount_repaid": loan_row["amount_repaid"],
         "auto_emails": bool(loan_row["dek_server_wrapped"]),
         "lender_name": fields['lender_name'],
+        "borrower_email": fields['borrower_email'],
         "schedule_start": loan_row["schedule_start"],
         "ongoing": bool(loan_row["ongoing"]),
         "wording": loan_row["wording"] or "loan",

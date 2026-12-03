@@ -95,21 +95,28 @@ button:hover {
 
     <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if loan[3] %}
+        <p>The invite will go to <strong>{{ loan[3] }}</strong>.
+           <a href="/edit/{{ loan[0] }}">Change it on the Edit page</a></p>
+        <button type="submit">✉️ Send Invitation Email</button>
+    </form>
+    {% else %}
         <label for="borrower_email">Borrower's Email Address</label>
         <input
             type="email"
             id="borrower_email"
             name="borrower_email"
             placeholder="borrower@example.com"
-            {% if loan[3] %}value="{{ loan[3] }}"{% endif %}
             required
             data-lpignore="true"
             autocomplete="off"
         >
         <p class="help-text">
             The borrower will receive an email with a secure link to view their loan status and payment history.
+            The address is saved on the loan.
         </p>
         <button type="submit">✉️ Send Invitation Email</button>
     </form>
+    {% endif %}
 </div>
 {% endblock %}

@@ -87,6 +87,13 @@ h1 {
     <label>Borrower Name</label>
     <input type="text" name="borrower" value="{{ loan.borrower }}" placeholder="e.g. Alice Smith" required data-lpignore="true" autocomplete="off">
 
+    <label>Borrower's Email (optional)</label>
+    <input type="email" name="borrower_email" value="{{ loan.borrower_email or '' }}"
+           placeholder="e.g. alice@example.com" data-lpignore="true" autocomplete="off">
+    <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
+        Where invites and payment emails go
+    </p>
+
     <label>Bank Statement Name (optional)</label>
     <input type="text" name="bank_name" value="{{ loan.bank_name if loan.bank_name else '' }}"
            placeholder="e.g. Alice S or A Smith - as it appears in your bank" data-lpignore="true" autocomplete="off">
@@ -132,7 +139,7 @@ h1 {
 
     <label style="display: flex; gap: 0.5rem; align-items: flex-start; font-weight: normal;">
         <input type="checkbox" name="auto_emails" value="1" {% if loan.auto_emails %}checked{% endif %} style="width: auto; margin-top: 0.2rem;">
-        <span>Email the borrower automatically when a repayment is recorded for them, even when I'm not logged in</span>
+        <span>Email the borrower automatically when a repayment is recorded for them, even when I'm not logged in{% if not loan.borrower_email %} (add their email above){% endif %}</span>
     </label>
     <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
         To send these, LendifyMe keeps a copy of this loan's key locked with our server key. A copy of

@@ -186,17 +186,9 @@ def test_dashboard_locks_pending_keys_with_password(logged_in_client, app):
 def test_payment_email_uses_the_loans_own_lender_name(logged_in_client, client, app, api, monkeypatch):
     monkeypatch.setenv("API_USER_ID", str(_user_id(app)))
     loan_id = _make_loan(logged_in_client, app)
-    form = {"borrower": "Sabri", "amount": "1000", "date_borrowed": "2026-01-01", "auto_emails": "1"}
+    form = {"borrower": "Sabri", "amount": "1000", "date_borrowed": "2026-01-01", "auto_emails": "1",
+            "borrower_email": "sabri@example.com"}
     logged_in_client.post(f"/edit/{loan_id}", data=form | {"lender_name": "Dad"})
-    from services.encryption import encrypt_field, unwrap_dek_for_server
-    conn = sqlite3.connect(app.config["DATABASE"])
-    wrapped, = conn.execute("SELECT dek_server_wrapped FROM loans WHERE id = ?", (loan_id,)).fetchone()
-    with app.app_context():
-        dek = unwrap_dek_for_server(wrapped)
-    conn.execute("UPDATE loans SET borrower_email_encrypted = ? WHERE id = ?",
-                 (encrypt_field("sabri@example.com", dek), loan_id))
-    conn.commit()
-    conn.close()
     _pay(client, loan_id, "n1")
     assert api[-1]["lender_name"] == "Dad"
     assert b'value="Dad"' in logged_in_client.get(f"/edit/{loan_id}").data
@@ -221,3 +213,28 @@ def test_api_does_not_bring_back_a_removed_payment(logged_in_client, client, app
     assert conn.execute("SELECT COUNT(*) FROM applied_transactions WHERE loan_id = ?",
                         (loan_id,)).fetchone()[0] == 0
     conn.close()
+
+
+def test_email_set_on_edit_page_is_used_by_send_invite(logged_in_client, app, monkeypatch):
+    import services.email_sender as es
+    sent = []
+    monkeypatch.setattr(es, "send_borrower_invite_email", lambda **kw: sent.append(kw))
+    loan_id = _make_loan(logged_in_client, app)
+
+    logged_in_client.post(f"/edit/{loan_id}", data={"borrower": "Sabri", "amount": "1000",
+                                                    "date_borrowed": "2026-01-01",
+                                                    "borrower_email": "sabri@example.com"})
+    assert b"sabri@example.com" in logged_in_client.get(f"/edit/{loan_id}").data
+    page = logged_in_client.get(f"/loan/{loan_id}/send-invite").data
+    assert b"will go to <strong>sabri@example.com" in page
+
+    logged_in_client.post(f"/loan/{loan_id}/send-invite", data={})
+    assert sent[-1]["to_email"] == "sabri@example.com"
+
+    # Clearing it on the edit page removes it; send invite then asks for one and saves it
+    logged_in_client.post(f"/edit/{loan_id}", data={"borrower": "Sabri", "amount": "1000",
+                                                    "date_borrowed": "2026-01-01"})
+    assert b'name="borrower_email"' in logged_in_client.get(f"/loan/{loan_id}/send-invite").data
+    logged_in_client.post(f"/loan/{loan_id}/send-invite", data={"borrower_email": "new@example.com"})
+    assert sent[-1]["to_email"] == "new@example.com"
+    assert b"new@example.com" in logged_in_client.get(f"/edit/{loan_id}").data

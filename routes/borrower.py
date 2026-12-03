@@ -208,7 +208,7 @@ def send_borrower_invite(loan_id):
     loan = (loan_id, borrower, access_token, borrower_email, amount, amount_repaid)
 
     if request.method == "POST":
-        email = request.form.get("borrower_email")
+        email = (request.form.get("borrower_email") or "").strip() or borrower_email
 
         if not email:
             conn.close()
