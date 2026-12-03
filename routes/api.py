@@ -108,6 +108,13 @@ def record_payment(loan_id):
         if not conn.execute("SELECT 1 FROM loans WHERE id = ? AND user_id = ?",
                             (loan_id, user_id)).fetchone():
             return jsonify({"error": "loan not found"}), 404
+        # A payment the lender removed from this loan stays removed (same rule
+        # as the Up sync in services/charges.apply_payments).
+        if conn.execute("""SELECT 1 FROM rejected_matches
+                           WHERE loan_id = ? AND date = ? AND description = ? AND amount = ?""",
+                        (loan_id, payment["date"], payment["description"],
+                         payment["amount"])).fetchone():
+            return jsonify({"recorded": False, "reason": "removed by lender"}), 200
         # The unique (loan_id, source_txn_id) index makes this safe against retries
         cur = conn.execute("""INSERT OR IGNORE INTO applied_transactions
                                   (date, description, amount, loan_id, source_txn_id)

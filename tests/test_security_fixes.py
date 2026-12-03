@@ -205,3 +205,19 @@ def test_payment_email_uses_the_loans_own_lender_name(logged_in_client, client, 
     logged_in_client.post(f"/edit/{loan_id}", data=form | {"lender_name": ""})
     _pay(client, loan_id, "n2")
     assert api[-1]["lender_name"] == "Test User"
+
+
+def test_api_does_not_bring_back_a_removed_payment(logged_in_client, client, app, api, monkeypatch):
+    monkeypatch.setenv("API_USER_ID", str(_user_id(app)))
+    loan_id = _make_loan(logged_in_client, app)
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.execute("INSERT INTO rejected_matches (date, description, amount, loan_id) "
+                 "VALUES ('2026-12-02', 'GILLETT S', 200, ?)", (loan_id,))
+    conn.commit()
+    conn.close()
+    r = _pay(client, loan_id, "t9")
+    assert r.status_code == 200 and r.json["recorded"] is False
+    conn = sqlite3.connect(app.config["DATABASE"])
+    assert conn.execute("SELECT COUNT(*) FROM applied_transactions WHERE loan_id = ?",
+                        (loan_id,)).fetchone()[0] == 0
+    conn.close()
