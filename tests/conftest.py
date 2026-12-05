@@ -13,6 +13,8 @@ _token_re = re.compile(r'name="csrf_token"[^>]*value="([^"]+)"')
 
 # --- Ensure we're in test mode before importing the app ---
 os.environ.setdefault("FLASK_ENV", "test")
+# Never report test-run errors to Sentry (load_dotenv won't override this)
+os.environ["SENTRY_DSN"] = ""
 
 # Make project root importable
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))

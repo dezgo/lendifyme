@@ -42,7 +42,8 @@ load_dotenv()
 ENV = os.environ.get("FLASK_ENV") or "production"
 
 sentry_sdk.init(
-    dsn=os.getenv("SENTRY_DSN"),
+    # Test runs deliberately trigger errors; never report them to Sentry.
+    dsn=None if ENV == "test" else os.getenv("SENTRY_DSN"),
     environment=ENV,
     integrations=[
         FlaskIntegration(),
