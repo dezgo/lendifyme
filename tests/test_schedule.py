@@ -80,7 +80,7 @@ def test_ongoing_rent_end_to_end(logged_in_client, app):
 
     # Edit keeps it ongoing and lets the start move
     resp = logged_in_client.get(f"/edit/{loan_id}").data.decode()
-    assert 'name="ongoing" value="1" checked' in resp
+    assert 'id="kind_recurring" checked' in resp
 
 
 def test_existing_loan_with_schedule_start_shows_status(logged_in_client, app):
@@ -133,3 +133,35 @@ def test_loan_ledger_on_portal(logged_in_client, app):
     portal = logged_in_client.get(f"/borrower/{borrower_token_for(app, loan_id)}").data.decode()
     assert "Statement" in portal and "Amount borrowed" in portal and "Remaining" in portal
     assert "$700.00" in portal and "$500.00" in portal and "Payment History" not in portal
+
+
+def test_ongoing_end_stops_charges():
+    from services.schedule import build_ledger, loan_schedule
+    row = {"schedule_start": "2026-08-17", "schedule_end": "2026-12-06", "ongoing": 1, "wording": "rent"}
+    fields = {"repayment_amount": 280.0, "repayment_frequency": "weekly"}
+    today = date(2026, 12, 20)
+    sched = loan_schedule(row, fields, 4240.0, today=today)
+    assert sched["ended"] and sched["status"]["state"] == "ended"
+    assert sched["total"] == 16 * 280  # 17 Aug .. week starting 30 Nov
+    assert sched["status"]["next_due"] is None
+    led = build_ledger(sched, [(1, "2026-08-14", "Rent", 4240.0)], today=today)
+    assert led[-1]["description"] == "Rent 30 Nov – 6 Dec 2026"
+    # before the last day it's still running, with no due date past the end
+    mid = loan_schedule(row, fields, 4240.0, today=date(2026, 12, 3))
+    assert not mid["ended"] and mid["total"] == 16 * 280
+
+
+def test_edit_saves_last_day(logged_in_client, app):
+    start = "2026-08-17"
+    logged_in_client.post("/", data={
+        "borrower": "Ankit", "date_borrowed": start, "loan_type": "lending", "wording": "rent",
+        "ongoing": "1", "repayment_amount": "280", "repayment_frequency": "weekly", "schedule_start": start})
+    conn = sqlite3.connect(app.config["DATABASE"])
+    loan_id, = conn.execute("SELECT id FROM loans").fetchone()
+    conn.close()
+    logged_in_client.post(f"/edit/{loan_id}", data={
+        "borrower": "Ankit", "date_borrowed": start, "wording": "rent", "ongoing": "1",
+        "repayment_amount": "280", "repayment_frequency": "weekly",
+        "schedule_start": start, "schedule_end": "2026-12-06"})
+    dash = logged_in_client.get("/").data.decode()
+    assert "Ended" in dash and "$4480.00 still owing" in dash and "Total due" in dash

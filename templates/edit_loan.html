@@ -79,10 +79,17 @@ h1 {
         The word used on their shared link (e.g. "Your rent" instead of "Your loan")
     </p>
 
-    <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal;">
-        <input type="checkbox" name="ongoing" value="1" {% if loan.ongoing %}checked{% endif %} style="width: auto;">
-        <span>Ongoing — no end amount (rent, a phone plan). The amount below is ignored.</span>
-    </label>
+    <label>How it works</label>
+    <div style="margin-bottom: 1rem;">
+        <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal; margin: 0.25rem 0;">
+            <input type="radio" name="ongoing" value="" {% if not loan.ongoing %}checked{% endif %} onchange="toggleKind()" style="width: auto;">
+            <span>A set amount, paid back (a loan)</span>
+        </label>
+        <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal; margin: 0.25rem 0;">
+            <input type="radio" name="ongoing" value="1" id="kind_recurring" {% if loan.ongoing %}checked{% endif %} onchange="toggleKind()" style="width: auto;">
+            <span>Charged every week / fortnight / month until it ends (rent, a plan)</span>
+        </label>
+    </div>
 
     <label>Borrower Name</label>
     <input type="text" name="borrower" value="{{ loan.borrower }}" placeholder="e.g. Alice Smith" required data-lpignore="true" autocomplete="off">
@@ -104,8 +111,10 @@ h1 {
     <label>Date Borrowed</label>
     <input type="date" name="date_borrowed" value="{{ loan.date_borrowed }}" required>
 
+    <div id="group_amount">
     <label>Amount ($)</label>
     <input type="number" step="0.01" name="amount" value="{{ loan.amount if loan.amount is not none else '' }}">
+    </div>
 
     <label>Repayment Schedule (optional)</label>
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
@@ -126,6 +135,14 @@ h1 {
     <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
         With this and a schedule set, you'll see whether they're on track, behind or ahead
     </p>
+
+    <div id="group_end">
+    <label>Last Day</label>
+    <input type="date" name="schedule_end" value="{{ loan.schedule_end or '' }}">
+    <p style="font-size: 0.85rem; color: #6c757d; margin-top: -0.5rem; margin-bottom: 1rem;">
+        When it finished — e.g. the day a tenant moved out. Nothing is charged after this. Leave blank while it's still going.
+    </p>
+    </div>
 
     <label>Note (optional)</label>
     <textarea name="note">{{ loan.note if loan.note else '' }}</textarea>
@@ -148,4 +165,12 @@ h1 {
 
     <button type="submit">Save Changes</button>
 </form>
+<script>
+function toggleKind() {
+    const recurring = document.getElementById('kind_recurring').checked;
+    document.getElementById('group_amount').style.display = recurring ? 'none' : '';
+    document.getElementById('group_end').style.display = recurring ? '' : 'none';
+}
+toggleKind();
+</script>
 {% endblock %}

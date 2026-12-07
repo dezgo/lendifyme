@@ -137,6 +137,7 @@ def edit_loan(loan_id):
         if wording not in ("loan", "rent", "payments"):
             wording = "loan"
         schedule_start = request.form.get("schedule_start") or None
+        schedule_end = request.form.get("schedule_end") or None
         if ongoing:
             amount = amount or "0"
 
@@ -178,6 +179,7 @@ def edit_loan(loan_id):
                 borrower_email_encrypted = ?,
                 borrower_email = NULL,
                 schedule_start = ?,
+                schedule_end = ?,
                 ongoing = ?,
                 wording = ?
             WHERE id = ? AND user_id = ?
@@ -194,6 +196,7 @@ def edit_loan(loan_id):
                 encrypt_field(lender_name, dek) if lender_name else None,
                 encrypt_field(borrower_email, dek) if borrower_email else None,
                 schedule_start,
+                schedule_end,
                 ongoing,
                 wording,
                 loan_id,
@@ -224,6 +227,7 @@ def edit_loan(loan_id):
         "lender_name": fields['lender_name'],
         "borrower_email": fields['borrower_email'],
         "schedule_start": loan_row["schedule_start"],
+        "schedule_end": loan_row["schedule_end"],
         "ongoing": bool(loan_row["ongoing"]),
         "wording": loan_row["wording"] or "loan",
     }
@@ -269,7 +273,7 @@ def loan_transactions(loan_id):
         SELECT l.id, l.borrower, l.borrower_encrypted, l.amount, l.amount_encrypted,
                l.date_borrowed, l.bank_name, l.bank_name_encrypted, l.note, l.note_encrypted,
                l.encrypted_dek, l.repayment_amount_encrypted, l.repayment_frequency_encrypted,
-               l.schedule_start, l.ongoing, l.wording
+               l.schedule_start, l.schedule_end, l.ongoing, l.wording
         FROM loans l
         WHERE l.id = ? AND l.user_id = ?
     """, (loan_id, get_current_user_id()))
@@ -364,7 +368,7 @@ def export_loan_transactions(loan_id):
         SELECT l.id, l.borrower, l.borrower_encrypted, l.amount, l.amount_encrypted,
                l.date_borrowed, l.bank_name, l.bank_name_encrypted, l.note, l.note_encrypted,
                l.encrypted_dek, l.repayment_amount_encrypted, l.repayment_frequency_encrypted,
-               l.schedule_start, l.ongoing, l.wording
+               l.schedule_start, l.schedule_end, l.ongoing, l.wording
         FROM loans l
         WHERE l.id = ? AND l.user_id = ?
     """, (loan_id, get_current_user_id()))

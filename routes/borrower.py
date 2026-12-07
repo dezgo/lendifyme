@@ -34,7 +34,7 @@ def borrower_portal(token):
                l.bank_name, l.bank_name_encrypted,
                l.borrower_email, l.borrower_email_encrypted,
                l.borrower_notifications_enabled,
-               l.schedule_start, l.ongoing, l.wording
+               l.schedule_start, l.schedule_end, l.ongoing, l.wording
         FROM loans l
         WHERE l.borrower_token_hash = ?
     """, (hash_borrower_token(token),))

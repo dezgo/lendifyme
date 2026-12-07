@@ -56,20 +56,25 @@ def count_due(start, frequency, today):
     return k
 
 
-def schedule_status(start, frequency, per_payment, paid, total=None, today=None):
+def schedule_status(start, frequency, per_payment, paid, total=None, today=None, end=None):
     """
     Where a schedule stands today. Returns None when there's no usable
     schedule (missing start, amount or frequency).
 
-    `total` is the loan amount; None means ongoing (no end).
+    `total` is the loan amount; None means ongoing (no end amount).
+    `end` is the last day an ongoing item ran (a tenant moved out): nothing
+    falls due after it, and once today is past it the item is "ended".
     """
     if not start or not per_payment or per_payment <= 0 or frequency not in FREQUENCIES:
         return None
     start = _parse(start)
     today = today or date.today()
     paid = paid or 0.0
+    end = _parse(end) if end else None
+    ended = bool(end and today >= end)
+    charge_until = min(today, end) if end else today
 
-    n_due = count_due(start, frequency, today)
+    n_due = count_due(start, frequency, charge_until)
     expected = n_due * per_payment
     if total is not None:
         expected = min(expected, total)
@@ -83,8 +88,13 @@ def schedule_status(start, frequency, per_payment, paid, total=None, today=None)
     if total is not None:
         next_amount = min(next_amount, round(total - paid, 2))
 
+    if end and next_due > end:
+        next_due, next_amount = None, 0.0  # nothing more falls due
+
     if total is not None and paid >= total - 0.005:
         state, next_due, next_amount = "paid_off", None, 0.0
+    elif ended:
+        state, next_due, next_amount = "ended", None, 0.0
     elif today < start and paid < 0.005:
         state = "not_started"
     elif balance > 0.005:
@@ -115,6 +125,7 @@ def schedule_status(start, frequency, per_payment, paid, total=None, today=None)
         "frequency": frequency,
         "period": period,
         "start": start.isoformat(),
+        "end": end.isoformat() if end else None,
         "overdue": bool(next_due and next_due <= today and state == "behind"),
     }
 
@@ -142,6 +153,7 @@ def loan_schedule(row, fields, paid, today=None):
         paid,
         total=None if ongoing else (fields.get("amount") or 0.0),
         today=today,
+        end=_col(row, "schedule_end"),
     )
     if ongoing:
         total = status["expected"] if status else 0.0
@@ -154,6 +166,8 @@ def loan_schedule(row, fields, paid, today=None):
         "status": status,
         "total": total,
         "schedule_start": _col(row, "schedule_start"),
+        "schedule_end": _col(row, "schedule_end"),
+        "ended": bool(status and status["state"] == "ended"),
     }
 
 
@@ -174,7 +188,8 @@ def build_ledger(sched, payments, date_borrowed=None, today=None):
             return []
         start = _parse(st["start"])
         thing = sched["w"]["Thing"]
-        for k in range(count_due(start, st["frequency"], today)):
+        until = min(today, _parse(st["end"])) if st.get("end") else today
+        for k in range(count_due(start, st["frequency"], until)):
             d = due_date(start, st["frequency"], k)
             end = due_date(start, st["frequency"], k + 1) - timedelta(days=1)
             entries.append((d.isoformat(), 0, f"{thing} {d.day} {d:%b} – {end.day} {end:%b %Y}",

@@ -516,7 +516,7 @@ def _build_dashboard_context():
                    l.repayment_frequency, l.repayment_frequency_encrypted,
                    l.borrower_email, l.borrower_email_encrypted,
                    l.created_at, l.loan_type, l.encrypted_dek,
-                   l.schedule_start, l.ongoing, l.wording
+                   l.schedule_start, l.schedule_end, l.ongoing, l.wording
             FROM loans l
             WHERE l.user_id = ?
             ORDER BY l.created_at DESC

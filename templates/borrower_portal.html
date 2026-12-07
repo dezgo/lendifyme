@@ -209,7 +209,7 @@ tr:hover {
                 <div class="value">${{ '%.2f'|format(loan.amount_repaid) }}</div>
             </div>
             <div class="summary-item">
-                <strong>{% if loan.outstanding > 0.005 %}Behind{% elif loan.outstanding < -0.005 %}Paid Ahead{% else %}Balance{% endif %}</strong>
+                <strong>{% if loan.outstanding > 0.005 %}{% if sched.ended %}Still Owing{% else %}Behind{% endif %}{% elif loan.outstanding < -0.005 %}{% if sched.ended %}In Credit{% else %}Paid Ahead{% endif %}{% endif %}{% if loan.outstanding|abs <= 0.005 %}Balance{% endif %}</strong>
                 <div class="value">${{ '%.2f'|format(loan.outstanding|abs) }}</div>
             </div>
         </div>

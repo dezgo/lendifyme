@@ -1726,6 +1726,18 @@ def migrate_v41_payment_schedules(conn):
     conn.commit()
 
 
+def migrate_v42_schedule_end(conn):
+    """
+    Migration v42: an ongoing item can end (a tenant moves out).
+    - schedule_end: last day covered; no charges fall due after it (NULL = still going)
+    """
+    c = conn.cursor()
+    c.execute("PRAGMA table_info(loans)")
+    if 'schedule_end' not in {r[1] for r in c.fetchall()}:
+        c.execute("ALTER TABLE loans ADD COLUMN schedule_end TEXT")
+    conn.commit()
+
+
 # ---------------------------------------------------------------------------
 # Migration table — add new migrations here as (version, function) tuples.
 # Defined at the bottom of the file so all migrate_vN functions are in scope.
@@ -1772,4 +1784,5 @@ MIGRATIONS = [
     (39, migrate_v39_borrower_token_fingerprints),
     (40, migrate_v40_per_loan_lender_name),
     (41, migrate_v41_payment_schedules),
+    (42, migrate_v42_schedule_end),
 ]

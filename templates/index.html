@@ -584,7 +584,7 @@ function toggleUnlockMethod() {
                 {% if sched.ongoing %}
                 <div class="loan-amounts">
                     <div class="amount-item">
-                        <div class="amount-label">Due so far</div>
+                        <div class="amount-label">{{ 'Total due' if sched.ended else 'Due so far' }}</div>
                         <div class="amount-value amount-original">${{ '%.2f'|format(loan[2]) }}</div>
                     </div>
                     <div class="amount-item">
@@ -592,7 +592,7 @@ function toggleUnlockMethod() {
                         <div class="amount-value amount-repaid">${{ '%.2f'|format(loan[5]) }}</div>
                     </div>
                     <div class="amount-item">
-                        <div class="amount-label">{% if remaining > 0.005 %}Behind{% elif remaining < -0.005 %}Ahead{% else %}Balance{% endif %}</div>
+                        <div class="amount-label">{% if remaining > 0.005 %}{{ 'Owing' if sched.ended else 'Behind' }}{% elif remaining < -0.005 %}{{ 'In credit' if sched.ended else 'Ahead' }}{% else %}Balance{% endif %}</div>
                         <div class="amount-value amount-remaining {% if remaining <= 0.005 %}paid{% endif %}">${{ '%.2f'|format(remaining|abs) }}</div>
                     </div>
                 </div>
@@ -703,11 +703,12 @@ function toggleUnlockMethod() {
                             <option value="payments">Regular payments</option>
                         </select>
                     </div>
-                    <div class="form-group" style="display: flex; align-items: flex-end;">
-                        <label style="display: flex; gap: 0.5rem; align-items: center; font-weight: normal; margin-bottom: 0.6rem;">
-                            <input type="checkbox" name="ongoing" id="ongoing" value="1" onchange="updateLoanLabels()" style="width: auto;">
-                            Ongoing (no end amount)
-                        </label>
+                    <div class="form-group">
+                        <label class="form-label">How it works</label>
+                        <select name="ongoing" id="ongoing" class="form-control" onchange="updateLoanLabels()">
+                            <option value="">A set amount, paid back</option>
+                            <option value="1">Charged every period until it ends (rent, a plan)</option>
+                        </select>
                     </div>
                 </div>
 
@@ -890,7 +891,7 @@ function updateLoanLabels() {
     const labelPerson = document.getElementById('label_person');
     const inputPerson = document.getElementById('input_person');
     const wording = document.getElementById('wording').value;
-    const ongoing = document.getElementById('ongoing').checked;
+    const ongoing = document.getElementById('ongoing').value === '1';
     document.getElementById('group_amount').style.display = ongoing ? 'none' : '';
     document.getElementById('input_amount').required = !ongoing;
     document.getElementById('label_date').textContent = wording === 'loan' && !ongoing ? 'Date Borrowed' : 'Start Date';

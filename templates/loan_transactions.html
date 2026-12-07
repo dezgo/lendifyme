@@ -263,7 +263,7 @@ tr:hover {
     {% set remaining = loan[2] - loan[4] %}
     <div class="summary-grid">
         <div class="summary-item">
-            <strong>{% if sched.ongoing %}Due So Far{% elif charges %}Total Charged{% else %}Original Amount{% endif %}</strong>
+            <strong>{% if sched.ongoing %}{{ 'Total Due' if sched.ended else 'Due So Far' }}{% elif charges %}Total Charged{% else %}Original Amount{% endif %}</strong>
             <div class="value">${{ '%.2f'|format(loan[2]) }}</div>
         </div>
         <div class="summary-item">
@@ -272,7 +272,7 @@ tr:hover {
         </div>
         <div class="summary-item">
             {% if sched.ongoing %}
-            <strong>{% if remaining > 0.005 %}Behind{% elif remaining < -0.005 %}Ahead{% else %}Balance{% endif %}</strong>
+            <strong>{% if remaining > 0.005 %}{{ 'Owing' if sched.ended else 'Behind' }}{% elif remaining < -0.005 %}{{ 'In credit' if sched.ended else 'Ahead' }}{% else %}Balance{% endif %}</strong>
             <div class="value {% if remaining > 0.005 %}outstanding{% else %}fully-paid{% endif %}">
                 ${{ '%.2f'|format(remaining|abs) }}
             </div>
