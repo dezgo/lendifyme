@@ -228,22 +228,29 @@ def reject_match():
 
 @app.template_filter('format_date')
 def format_date_filter(date_string):
-    """Convert ISO date string (YYYY-MM-DD) to e.g. '1 Oct 2024'. Returns '—' for None."""
+    """
+    A date as e.g. '1 Oct 2024' inside <time class="js-date">, which app.js
+    rewrites in the viewer's own date format. Accepts 'YYYY-MM-DD', ISO
+    timestamps and SQLite's 'YYYY-MM-DD HH:MM:SS' (UTC). '—' for None.
+    """
+    from markupsafe import Markup, escape
     if not date_string:
         return '—'
     try:
         if isinstance(date_string, str):
-            if 'T' in date_string:
-                date_obj = datetime.fromisoformat(date_string.split('.')[0])
+            s = date_string.strip().split('.')[0].replace(' ', 'T')
+            if 'T' in s:
+                date_obj = datetime.fromisoformat(s.rstrip('Z'))
+                # A moment, not a day: let the browser put it in local time
+                iso = date_obj.strftime('%Y-%m-%dT%H:%M:%S') + 'Z'
             else:
-                date_obj = datetime.strptime(date_string, '%Y-%m-%d')
+                date_obj = datetime.strptime(s, '%Y-%m-%d')
+                iso = date_obj.strftime('%Y-%m-%d')
         else:
             date_obj = date_string
-
-        day = str(date_obj.day)
-        month = date_obj.strftime('%b')
-        year = date_obj.strftime('%Y')
-        return f"{day} {month} {year}"
+            iso = date_obj.strftime('%Y-%m-%d')
+        text = f"{date_obj.day} {date_obj.strftime('%b')} {date_obj.strftime('%Y')}"
+        return Markup(f'<time class="js-date" datetime="{escape(iso)}">{escape(text)}</time>')
     except (ValueError, AttributeError):
         return date_string
 

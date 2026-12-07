@@ -40,7 +40,7 @@
     {% endif %}
     <div style="opacity: 0.8; font-size: 0.85rem;">
         ${{ '%.2f'|format(st.per_payment) }} a {{ st.period }} from {{ st.start|format_date }}{% if st.end %} to {{ st.end|format_date }}{% endif %}
-        · ${{ '%.2f'|format(st.expected) }} due so far, ${{ '%.2f'|format(st.paid) }} paid
+        · ${{ '%.2f'|format(st.expected) }} {{ 'due in total' if st.state == 'ended' else 'due so far' }}, ${{ '%.2f'|format(st.paid) }} paid
     </div>
 </div>
 {% endif %}

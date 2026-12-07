@@ -125,3 +125,80 @@ window.convertTimestamps = function() {
 };
 
 document.addEventListener('DOMContentLoaded', window.convertTimestamps);
+
+// ---------------------------------------------------------------------------
+// Dates in the viewer's own format (their browser's language/region settings).
+// The server writes <time class="js-date" datetime="..."> with "6 Dec 2026"
+// as a fallback; date boxes get a readable stand-in that opens the native
+// calendar, since a bare date box shows whatever order the browser UI uses.
+// ---------------------------------------------------------------------------
+const LOCAL_DATE = new Intl.DateTimeFormat(navigator.languages && navigator.languages[0] || undefined,
+  { day: 'numeric', month: 'short', year: 'numeric' });
+
+function parseLocalDate(s) {
+  // "YYYY-MM-DD" is a calendar day, not a moment: build it in local time.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+window.localiseDates = function (root) {
+  (root || document).querySelectorAll('time.js-date[datetime]').forEach(el => {
+    const v = el.getAttribute('datetime');
+    const d = v.includes('T') ? new Date(v) : parseLocalDate(v);
+    if (d && !isNaN(d)) el.textContent = LOCAL_DATE.format(d);
+  });
+};
+
+function enhanceDateInput(input) {
+  if (input.dataset.localised || typeof input.showPicker !== 'function') return;
+  input.dataset.localised = '1';
+
+  const shown = document.createElement('input');
+  shown.type = 'text';
+  shown.readOnly = true;
+  shown.className = input.className;
+  shown.style.cssText = input.style.cssText + ';cursor:pointer;';
+  shown.placeholder = 'Pick a date';
+  shown.setAttribute('aria-hidden', 'true');
+  shown.tabIndex = -1;
+
+  const wrap = document.createElement('span');
+  wrap.style.cssText = 'position:relative;display:' + (getComputedStyle(input).display === 'inline-block' ? 'inline-block' : 'block') + ';';
+  input.parentNode.insertBefore(wrap, input);
+  wrap.appendChild(shown);
+  wrap.appendChild(input);
+  // The real box stays in the form (value, required check) but sits invisibly
+  // over the readable one.
+  input.style.cssText += ';position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;';
+
+  const refresh = () => {
+    const d = parseLocalDate(input.value);
+    shown.value = d ? LOCAL_DATE.format(d) : '';
+  };
+  const open = () => { try { input.showPicker(); } catch (e) { input.focus(); } };
+  shown.addEventListener('click', open);
+  input.addEventListener('focus', open);
+  input.addEventListener('input', refresh);
+  input.addEventListener('change', refresh);
+
+  // Pages also set dates from script (e.g. "today" in the payment box).
+  for (const prop of ['value', 'valueAsDate', 'valueAsNumber']) {
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, prop);
+    Object.defineProperty(input, prop, {
+      get() { return desc.get.call(this); },
+      set(v) { desc.set.call(this, v); refresh(); },
+      configurable: true,
+    });
+  }
+  input.form && input.form.addEventListener('reset', () => setTimeout(refresh));
+  refresh();
+}
+
+window.localiseDateInputs = function (root) {
+  (root || document).querySelectorAll('input[type="date"]').forEach(enhanceDateInput);
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+  window.localiseDates();
+  window.localiseDateInputs();
+});
