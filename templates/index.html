@@ -645,6 +645,7 @@ function toggleUnlockMethod() {
                         <button onclick="openPaymentModal({{ loan[0] }}, {{ loan[1]|tojson|forceescape }}, {{ loan[2] }}, {{ loan[5] }})" class="btn-small btn-success">💰 Record Payment</button>
                     {% endif %}
                     {% if loan[10] %}
+                        <a href="/borrower/{{ loan[10] }}" target="_blank" rel="noopener" class="btn-small btn-invite">👁 View as Borrower</a>
                         <button onclick="copyLink('{{ app_url }}/borrower/{{ loan[10] }}')" class="btn-small btn-invite">📋 Copy Portal Link</button>
                         <a href="/loan/{{ loan[0] }}/send-invite" class="btn-small btn-invite">✉️ Send Invite</a>
                     {% endif %}
