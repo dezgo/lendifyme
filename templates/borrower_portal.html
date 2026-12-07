@@ -272,7 +272,11 @@ tr:hover {
 
     {% if ledger %}
         <h2>Statement</h2>
+        {% if sched.ongoing %}
         <p style="color: #6c757d; font-size: 0.9rem; margin-top: -0.5rem;">Each {{ sched.status.period }}'s {{ sched.w.thing }} as it falls due, each payment received, and the balance after each.</p>
+        {% else %}
+        <p style="color: #6c757d; font-size: 0.9rem; margin-top: -0.5rem;">The amount borrowed, each payment received, and what's left to pay after each.</p>
+        {% endif %}
         {% include "_ledger.html" %}
     {% elif transactions %}
         <h2>Payment History ({{ transactions|length }} payments recorded)</h2>

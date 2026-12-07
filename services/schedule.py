@@ -180,7 +180,8 @@ def build_ledger(sched, payments, date_borrowed=None, today=None):
             entries.append((d.isoformat(), 0, f"{thing} {d.day} {d:%b} – {end.day} {end:%b %Y}",
                             st["per_payment"], 0.0))
     elif date_borrowed and sched and sched["total"]:
-        entries.append((str(date_borrowed)[:10], 0, sched["w"]["Thing"], sched["total"], 0.0))
+        desc = "Amount borrowed" if sched["wording_key"] == "loan" else sched["w"]["Thing"]
+        entries.append((str(date_borrowed)[:10], 0, desc, sched["total"], 0.0))
     for p in payments:
         entries.append((str(p[1])[:10], 1, p[2], 0.0, float(p[3] or 0)))
     entries.sort(key=lambda e: (e[0], e[1]))

@@ -120,3 +120,16 @@ def test_ledger_on_portal_and_details(logged_in_client, app):
     assert "Statement" in portal and "$260.00 owing" in portal and "$20.00 owing" not in portal
     page = logged_in_client.get(f"/loan/{loan_id}/transactions").data.decode()
     assert "Statement" in page and "$260.00 owing" in page
+
+
+def test_loan_ledger_on_portal(logged_in_client, app):
+    logged_in_client.post("/", data={
+        "borrower": "Sam", "amount": "1000", "date_borrowed": "2026-10-01", "loan_type": "lending"})
+    conn = sqlite3.connect(app.config["DATABASE"])
+    loan_id, = conn.execute("SELECT id FROM loans").fetchone()
+    conn.close()
+    logged_in_client.post(f"/repay/{loan_id}", data={"repayment_amount": "300", "payment_date": "2026-10-15"})
+    logged_in_client.post(f"/repay/{loan_id}", data={"repayment_amount": "200", "payment_date": "2026-11-01"})
+    portal = logged_in_client.get(f"/borrower/{borrower_token_for(app, loan_id)}").data.decode()
+    assert "Statement" in portal and "Amount borrowed" in portal and "Remaining" in portal
+    assert "$700.00" in portal and "$500.00" in portal and "Payment History" not in portal

@@ -118,7 +118,15 @@ def borrower_portal(token):
     }
 
     from services.schedule import build_ledger
-    ledger = build_ledger(sched, transactions) if sched['ongoing'] else []
+    # Ongoing items: each period's charge. Plain loans: the amount borrowed,
+    # then each payment, with what's left after each. Charges statements
+    # (Up-fed) keep their own itemised table.
+    if sched['ongoing']:
+        ledger = build_ledger(sched, transactions)
+    elif not charges:
+        ledger = build_ledger(sched, transactions, date_borrowed=loan_row['date_borrowed'])
+    else:
+        ledger = []
     return render_template("borrower_portal.html", loan=loan, transactions=transactions,
                            charges=charges, token=token, sched=sched, ledger=ledger)
 

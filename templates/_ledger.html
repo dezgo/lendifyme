@@ -1,4 +1,6 @@
-{# Running-balance ledger. Needs `ledger` (services.schedule.build_ledger). #}
+{# Running-balance ledger. Needs `ledger` (services.schedule.build_ledger) and `sched`.
+   Ongoing items read as charges/owing; a plain loan as borrowed/remaining. #}
+{% set is_loan = not sched.ongoing %}
 <style>
 .ledger-wrap { overflow-x: auto; margin-bottom: 1.5rem; }
 .ledger { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
@@ -14,7 +16,7 @@
 <div class="ledger-wrap">
 <table class="ledger">
     <thead>
-        <tr><th>Date</th><th>Description</th><th class="num">Charged</th><th class="num">Paid</th><th class="num">Balance</th></tr>
+        <tr><th>Date</th><th>Description</th><th class="num">{% if is_loan %}Borrowed{% else %}Charged{% endif %}</th><th class="num">Paid</th><th class="num">{% if is_loan %}Remaining{% else %}Balance{% endif %}</th></tr>
     </thead>
     <tbody>
     {% for e in ledger %}
@@ -24,7 +26,7 @@
             <td class="num">{% if e.charge %}${{ '%.2f'|format(e.charge) }}{% endif %}</td>
             <td class="num in">{% if e.paid %}${{ '%.2f'|format(e.paid) }}{% endif %}</td>
             <td class="num {% if e.balance > 0.005 %}owing{% elif e.balance < -0.005 %}credit{% endif %}">
-                {% if e.balance > 0.005 %}${{ '%.2f'|format(e.balance) }} owing{% elif e.balance < -0.005 %}${{ '%.2f'|format(-e.balance) }} in credit{% else %}$0.00{% endif %}
+                {% if e.balance > 0.005 %}${{ '%.2f'|format(e.balance) }}{% if not is_loan %} owing{% endif %}{% elif e.balance < -0.005 %}${{ '%.2f'|format(-e.balance) }} {% if is_loan %}overpaid{% else %}in credit{% endif %}{% elif is_loan and e.paid %}Paid off{% else %}$0.00{% endif %}
             </td>
         </tr>
     {% endfor %}
