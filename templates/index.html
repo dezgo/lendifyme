@@ -95,6 +95,10 @@
     display: grid;
     gap: 1rem;
 }
+.settled-box { margin-top: 2rem; }
+.settled-box summary { cursor: pointer; color: #6c757d; font-weight: 600; padding: 0.5rem 0; }
+.settled-grid { margin-top: 0.75rem; }
+.settled-grid .loan-card { opacity: 0.75; }
 .loan-card {
     background: white;
     border-radius: 8px;
@@ -567,9 +571,15 @@ function toggleUnlockMethod() {
         </div>
     </div>
 
-    <!-- Loan Cards -->
-    <div class="loans-grid">
-        {% for loan in loans %}
+    <!-- Loan Cards: open ones first, settled ones tucked away below -->
+    {% set settled_count = loans|selectattr(13, 'defined')|map(attribute=13)|selectattr('settled')|list|length %}
+    {% for section in ['open', 'settled'] %}
+    {% if section == 'settled' and settled_count %}
+    <details class="settled-box">
+        <summary>Settled ({{ settled_count }})</summary>
+    {% endif %}
+    <div class="loans-grid{% if section == 'settled' %} settled-grid{% endif %}">
+        {% for loan in loans if (section == 'settled') == loan[13].settled %}
             {% set sched = loan[13] %}
             {% set remaining = loan[2] - loan[5] %}
             {% set progress = (loan[5] / loan[2] * 100) if loan[2] > 0 else 0 %}
@@ -645,7 +655,7 @@ function toggleUnlockMethod() {
                         <button onclick="openPaymentModal({{ loan[0] }}, {{ loan[1]|tojson|forceescape }}, {{ loan[2] }}, {{ loan[5] }})" class="btn-small btn-success">💰 Record Payment</button>
                     {% endif %}
                     {% if loan[10] %}
-                        <a href="/borrower/{{ loan[10] }}" target="_blank" rel="noopener" class="btn-small btn-invite">👁 View as Borrower</a>
+                        <a href="/borrower/{{ loan[10] }}" class="btn-small btn-invite">👁 View as Borrower</a>
                         <button onclick="copyLink('{{ app_url }}/borrower/{{ loan[10] }}')" class="btn-small btn-invite">📋 Copy Portal Link</button>
                         <a href="/loan/{{ loan[0] }}/send-invite" class="btn-small btn-invite">✉️ Send Invite</a>
                     {% endif %}
@@ -657,6 +667,10 @@ function toggleUnlockMethod() {
             </div>
         {% endfor %}
     </div>
+    {% if section == 'settled' and settled_count %}
+    </details>
+    {% endif %}
+    {% endfor %}
 {% else %}
     <!-- Empty State -->
     <div class="empty-state">

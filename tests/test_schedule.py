@@ -165,3 +165,26 @@ def test_edit_saves_last_day(logged_in_client, app):
         "schedule_start": start, "schedule_end": "2026-12-06"})
     dash = logged_in_client.get("/").data.decode()
     assert "Ended" in dash and "$4480.00 still owing" in dash and "Total due" in dash
+
+
+def test_settled_tucked_away(logged_in_client, app):
+    logged_in_client.post("/", data={"borrower": "Paid Pete", "amount": "100", "date_borrowed": "2026-10-01", "loan_type": "lending"})
+    logged_in_client.post("/", data={"borrower": "Open Olive", "amount": "100", "date_borrowed": "2026-10-01", "loan_type": "lending"})
+    conn = sqlite3.connect(app.config["DATABASE"])
+    pete, = conn.execute("SELECT id FROM loans ORDER BY id LIMIT 1").fetchone()
+    conn.close()
+    logged_in_client.post(f"/repay/{pete}", data={"repayment_amount": "100", "payment_date": "2026-10-15"})
+    dash = logged_in_client.get("/").data.decode()
+    assert "Settled (1)" in dash
+    assert dash.index("Open Olive") < dash.index("Settled (1)") < dash.index("Paid Pete")
+
+
+def test_lender_gets_back_link_on_borrower_view(logged_in_client, app, client):
+    logged_in_client.post("/", data={"borrower": "Sam", "amount": "100", "date_borrowed": "2026-10-01", "loan_type": "lending"})
+    conn = sqlite3.connect(app.config["DATABASE"])
+    loan_id, = conn.execute("SELECT id FROM loans").fetchone()
+    conn.close()
+    url = f"/borrower/{borrower_token_for(app, loan_id)}"
+    assert "Back to this loan" in logged_in_client.get(url).data.decode()
+    with app.test_client() as stranger:
+        assert "Back to this loan" not in stranger.get(url).data.decode()

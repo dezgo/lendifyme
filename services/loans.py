@@ -466,6 +466,13 @@ def decrypt_loans(cursor, rows, user_password):
         amount_repaid = repaid_by_loan.get(loan_id, 0)
         from services.schedule import loan_schedule
         sched = loan_schedule(row, fields, amount_repaid)
+        # Settled: a loan paid off, or an ended item with nothing either way.
+        # The dashboard tucks these away at the bottom.
+        left = (sched['total'] or 0) - (amount_repaid or 0)
+        sched['settled'] = bool(
+            (not sched['ongoing'] and (sched['total'] or 0) > 0 and left <= 0.005)
+            or (sched['ended'] and abs(left) <= 0.005)
+        )
 
         loans.append(
             (

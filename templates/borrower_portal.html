@@ -184,6 +184,12 @@ tr:hover {
 {% endblock %}
 
 {% block content %}
+{% if is_lender %}
+<div style="max-width: 900px; margin: 0 auto 1rem; background: #eef2ff; border: 1px solid #c7d2fe; color: #3730a3; border-radius: 8px; padding: 0.6rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; font-size: 0.95rem;">
+    <span>👁 This is {% if loan.borrower %}{{ loan.borrower }}'s{% else %}their{% endif %} view. Only you see this bar.</span>
+    <span><a href="/loan/{{ loan.id }}/transactions" style="font-weight: 600;">← Back to this {{ sched.w.thing }}</a> · <a href="/">All loans</a></span>
+</div>
+{% endif %}
 <div class="portal-container">
     {% if charges %}
     <h1>What you owe{% if loan.borrower %}, {{ loan.borrower }}{% endif %}</h1>
