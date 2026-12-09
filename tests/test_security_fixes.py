@@ -238,3 +238,29 @@ def test_email_set_on_edit_page_is_used_by_send_invite(logged_in_client, app, mo
     logged_in_client.post(f"/loan/{loan_id}/send-invite", data={"borrower_email": "new@example.com"})
     assert sent[-1]["to_email"] == "new@example.com"
     assert b"new@example.com" in logged_in_client.get(f"/edit/{loan_id}").data
+
+
+def test_up_links_lists_shares_and_repayments(logged_in_client, client, app, api, monkeypatch):
+    monkeypatch.setenv("API_USER_ID", str(_user_id(app)))
+    loan_id = _make_loan(logged_in_client, app)
+    assert client.get("/api/up-links", headers={"X-API-Key": "nope"}).status_code == 401
+    _pay(client, loan_id, "up-pay-1")
+    conn = sqlite3.connect(app.config["DATABASE"])
+    conn.execute("""INSERT INTO loan_charges (loan_id, source_txn_id, date, description,
+                    full_amount, share_percent, share_amount, tag)
+                    VALUES (?, 'up-charge-1', '2026-11-12', 'Diner', 24.38, 50, 12.19, 'Trip')""",
+                 (loan_id,))
+    conn.execute("""INSERT INTO loan_charges (loan_id, source_txn_id, date, description,
+                    full_amount, share_percent, share_amount, tag)
+                    VALUES (?, 'manual:abc', '2026-11-12', 'Hand entered', 5, 100, 5, '')""",
+                 (loan_id,))
+    conn.execute("INSERT INTO applied_transactions (date, description, amount, loan_id, source_txn_id) "
+                 "VALUES ('2026-12-01', 'Written off', 50, ?, 'writeoff:9')", (loan_id,))
+    conn.commit()
+    conn.close()
+    r = client.get("/api/up-links", headers={"X-API-Key": "k-123"})
+    assert r.status_code == 200
+    assert [c["source_txn_id"] for c in r.json["charges"]] == ["up-charge-1"]
+    assert r.json["charges"][0]["share_amount"] == 12.19
+    assert [p["source_txn_id"] for p in r.json["payments"]] == ["up-pay-1"]
+    assert r.json["payments"][0]["loan_type"] == "lending"

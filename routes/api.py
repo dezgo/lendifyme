@@ -8,7 +8,16 @@ Off unless the server's .env sets both:
 POST /api/loans/<loan_id>/payments
   {"source_txn_id": "...", "date": "YYYY-MM-DD", "description": "...", "amount": 200.0}
 
-Records the payment once per source_txn_id. If the lender has switched on
+Records the payment once per source_txn_id.
+
+GET /api/up-links
+  Read-only: every bank transaction (by its Up id) the key's user has tied to
+  a loan -- the borrower's share of a cost the lender paid (loan_charges) and
+  repayments (applied_transactions with a real bank id). Money uses it so a
+  borrower's share isn't counted as the lender's own cost of living. The
+  borrower's name is included only where the lender switched on automatic
+  emails (the server holds that loan's key); otherwise it is null.
+ If the lender has switched on
 automatic emails for the loan (loans.dek_server_wrapped) and the borrower has
 an email and hasn't turned notifications off, the borrower gets the usual
 payment email with their balance and link.
@@ -131,5 +140,67 @@ def record_payment(loan_id):
             current_app.logger.exception("API payment email for loan %s failed", loan_id)
             emailed = False
         return jsonify({"recorded": True, "emailed": emailed}), 201
+    finally:
+        conn.close()
+
+
+def _loan_names(conn, user_id):
+    """Borrower names, for loans whose key the server holds."""
+    from services.encryption import unwrap_dek_for_server
+    from services.loans import decrypt_loan_row
+
+    names = {}
+    for row in conn.execute("""SELECT id, borrower_encrypted, dek_server_wrapped FROM loans
+                               WHERE user_id = ?""", (user_id,)):
+        name = None
+        if row["dek_server_wrapped"]:
+            try:
+                name = decrypt_loan_row(row, unwrap_dek_for_server(row["dek_server_wrapped"]))["borrower"]
+            except Exception:
+                current_app.logger.warning("Couldn't read the name on loan %s", row["id"])
+        names[row["id"]] = name
+    return names
+
+
+@api_bp.route("/api/up-links", methods=["GET"])
+def up_links():
+    user_id = _api_user_id()
+    if user_id is None:
+        return jsonify({"error": "unauthorised"}), 401
+    conn = sqlite3.connect(get_db_path())
+    conn.row_factory = sqlite3.Row
+    try:
+        loans = {r["id"]: r for r in conn.execute(
+            "SELECT id, loan_type, ongoing FROM loans WHERE user_id = ?", (user_id,))}
+        names = _loan_names(conn, user_id)
+
+        def loan_info(loan_id):
+            loan = loans[loan_id]
+            return {"loan_id": loan_id, "loan_type": loan["loan_type"],
+                    "ongoing": bool(loan["ongoing"]), "borrower": names.get(loan_id)}
+
+        ids = tuple(loans) or (0,)
+        marks = ",".join("?" * len(ids))
+        # Hand-entered charges (manual:...) and bookkeeping lines (writeoff:,
+        # rollover:) have no bank transaction behind them.
+        charges = [
+            {**loan_info(r["loan_id"]), "source_txn_id": r["source_txn_id"], "date": r["date"],
+             "share_amount": r["share_amount"], "full_amount": r["full_amount"], "tag": r["tag"]}
+            for r in conn.execute(f"""SELECT loan_id, source_txn_id, date, share_amount,
+                                             full_amount, tag
+                                      FROM loan_charges WHERE loan_id IN ({marks})
+                                        AND source_txn_id NOT LIKE 'manual:%'""", ids)
+        ]
+        payments = [
+            {**loan_info(r["loan_id"]), "source_txn_id": r["source_txn_id"], "date": r["date"],
+             "amount": r["amount"]}
+            for r in conn.execute(f"""SELECT loan_id, source_txn_id, date, amount
+                                      FROM applied_transactions WHERE loan_id IN ({marks})
+                                        AND source_txn_id IS NOT NULL AND source_txn_id != ''
+                                        AND source_txn_id NOT LIKE 'writeoff:%'
+                                        AND source_txn_id NOT LIKE 'rollover:%'
+                                        AND source_txn_id NOT LIKE 'manual:%'""", ids)
+        ]
+        return jsonify({"charges": charges, "payments": payments})
     finally:
         conn.close()
