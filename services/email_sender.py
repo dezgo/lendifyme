@@ -38,7 +38,9 @@ def _send_via_resend(sender_email: str, sender_name: str, to_email: str, to_name
 
     try:
         response = requests.post(
-            "https://api.resend.com/emails",
+            # EMAIL_API_URL points sending at Postie (Derek's own mail service,
+            # Resend-compatible); unset, it is Resend itself.
+            f"{os.getenv('EMAIL_API_URL', 'https://api.resend.com').rstrip('/')}/emails",
             headers={
                 "Authorization": f"Bearer {resend_api_key}",
                 "Content-Type": "application/json"
