@@ -17,6 +17,8 @@ GET /api/up-links
   borrower's share isn't counted as the lender's own cost of living. The
   borrower's name is included only where the lender switched on automatic
   emails (the server holds that loan's key); otherwise it is null.
+  "loans" lists each loan's totals (amount, paid, remaining; amount null
+  without the key) and the URL of its page.
  If the lender has switched on
 automatic emails for the loan (loans.dek_server_wrapped) and the borrower has
 an email and hasn't turned notifications off, the borrower gets the usual
@@ -144,22 +146,22 @@ def record_payment(loan_id):
         conn.close()
 
 
-def _loan_names(conn, user_id):
-    """Borrower names, for loans whose key the server holds."""
+def _loan_fields(conn, user_id):
+    """Borrower name and amount lent, for loans whose key the server holds."""
     from services.encryption import unwrap_dek_for_server
     from services.loans import decrypt_loan_row
 
-    names = {}
-    for row in conn.execute("""SELECT id, borrower_encrypted, dek_server_wrapped FROM loans
-                               WHERE user_id = ?""", (user_id,)):
-        name = None
+    out = {}
+    for row in conn.execute("""SELECT id, borrower_encrypted, amount_encrypted, dek_server_wrapped
+                               FROM loans WHERE user_id = ?""", (user_id,)):
+        fields = {}
         if row["dek_server_wrapped"]:
             try:
-                name = decrypt_loan_row(row, unwrap_dek_for_server(row["dek_server_wrapped"]))["borrower"]
+                fields = decrypt_loan_row(row, unwrap_dek_for_server(row["dek_server_wrapped"]))
             except Exception:
-                current_app.logger.warning("Couldn't read the name on loan %s", row["id"])
-        names[row["id"]] = name
-    return names
+                current_app.logger.warning("Couldn't read loan %s", row["id"])
+        out[row["id"]] = fields
+    return out
 
 
 @api_bp.route("/api/up-links", methods=["GET"])
@@ -172,7 +174,8 @@ def up_links():
     try:
         loans = {r["id"]: r for r in conn.execute(
             "SELECT id, loan_type, ongoing FROM loans WHERE user_id = ?", (user_id,))}
-        names = _loan_names(conn, user_id)
+        fields = _loan_fields(conn, user_id)
+        names = {i: f.get("borrower") for i, f in fields.items()}
 
         def loan_info(loan_id):
             loan = loans[loan_id]
@@ -201,6 +204,22 @@ def up_links():
                                         AND source_txn_id NOT LIKE 'rollover:%'
                                         AND source_txn_id NOT LIKE 'manual:%'""", ids)
         ]
-        return jsonify({"charges": charges, "payments": payments})
+        # Each loan's totals and its page, so Money can say "$1,400 of $3,000
+        # paid back" on a repayment. Amount is None where the server has no key.
+        paid = dict(conn.execute(f"""SELECT loan_id, COALESCE(SUM(amount), 0)
+                                     FROM applied_transactions WHERE loan_id IN ({marks})
+                                     GROUP BY loan_id""", ids).fetchall())
+        summaries = []
+        for loan_id in loans:
+            amount = fields[loan_id].get("amount")
+            done = round(paid.get(loan_id, 0) or 0, 2)
+            summaries.append({
+                **loan_info(loan_id),
+                "amount": amount,
+                "paid": done,
+                "remaining": round(amount - done, 2) if amount is not None else None,
+                "url": f"{request.host_url.rstrip('/')}/loan/{loan_id}/transactions",
+            })
+        return jsonify({"charges": charges, "payments": payments, "loans": summaries})
     finally:
         conn.close()

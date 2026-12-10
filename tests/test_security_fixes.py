@@ -264,3 +264,6 @@ def test_up_links_lists_shares_and_repayments(logged_in_client, client, app, api
     assert r.json["charges"][0]["share_amount"] == 12.19
     assert [p["source_txn_id"] for p in r.json["payments"]] == ["up-pay-1"]
     assert r.json["payments"][0]["loan_type"] == "lending"
+    (loan,) = [x for x in r.json["loans"] if x["loan_id"] == loan_id]
+    assert loan["paid"] == 250  # the $200 repayment and the $50 written off
+    assert loan["url"].endswith(f"/loan/{loan_id}/transactions")
